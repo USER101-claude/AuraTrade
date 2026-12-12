@@ -1,11 +1,44 @@
-import { createClient, type SupportedStorage } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient, type SupportedStorage } from '@supabase/supabase-js'
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+const rawSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim()
+const rawSupabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim()
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.warn('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY environment variables.')
+function validateSupabaseEnv(): string | null {
+  const issues: string[] = []
+
+  if (!rawSupabaseUrl) {
+    issues.push('VITE_SUPABASE_URL is missing')
+  } else if (
+    rawSupabaseUrl.includes('your-project-ref') ||
+    rawSupabaseUrl.includes('placeholder')
+  ) {
+    issues.push('VITE_SUPABASE_URL is still set to a placeholder value')
+  } else {
+    try {
+      const parsed = new URL(rawSupabaseUrl)
+      if (parsed.protocol !== 'https:' && parsed.hostname !== 'localhost') {
+        issues.push('VITE_SUPABASE_URL must use https://')
+      }
+    } catch {
+      issues.push('VITE_SUPABASE_URL is not a valid URL')
+    }
+  }
+
+  if (!rawSupabaseAnonKey) {
+    issues.push('VITE_SUPABASE_ANON_KEY is missing')
+  } else if (
+    rawSupabaseAnonKey === 'your-supabase-anon-key' ||
+    rawSupabaseAnonKey.includes('placeholder')
+  ) {
+    issues.push('VITE_SUPABASE_ANON_KEY is still set to a placeholder value')
+  }
+
+  if (issues.length === 0) return null
+
+  return `${issues.join('; ')}. Add valid values to frontend/.env (or your hosting environment variables) and restart the dev server.`
 }
+
+export const supabaseConfigError: string | null = validateSupabaseEnv()
 
 const REMEMBER_ME_KEY = 'auratrade-remember-me'
 
@@ -40,18 +73,16 @@ const authStorage: SupportedStorage = {
   },
 }
 
-export const supabase = createClient(
-  supabaseUrl ?? 'https://placeholder.supabase.co',
-  supabaseAnonKey ?? 'placeholder-anon-key',
-  {
-    auth: {
-      storage: authStorage,
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true,
-    },
-  },
-)
+export const supabase: SupabaseClient | null = supabaseConfigError
+  ? null
+  : createClient(rawSupabaseUrl!, rawSupabaseAnonKey!, {
+      auth: {
+        storage: authStorage,
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    })
 
 export function safeAvatarUrl(url?: string | null): string | undefined {
   if (!url) return undefined

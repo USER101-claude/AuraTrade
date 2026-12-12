@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '../components/ui/Button'
 import Logo from '../components/ui/Logo'
 import { useToast } from '../components/Toast'
-import { setRememberMePreference, supabase } from '../lib/supabase'
+import { setRememberMePreference, supabase, supabaseConfigError } from '../lib/supabase'
 import { Field } from './_authShared'
 
 export default function Login() {
@@ -25,6 +25,12 @@ export default function Login() {
     setErrorMsg(null)
     setLoading(true)
     try {
+      if (!supabase) {
+        const msg = supabaseConfigError ?? 'Supabase environment variables are not configured.'
+        setErrorMsg(msg)
+        push('error', 'Configuration error', msg)
+        return
+      }
       setRememberMePreference(rememberMe)
       const { error } = await supabase.auth.signInWithPassword({
         email: email.trim(),

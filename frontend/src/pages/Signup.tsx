@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '../components/ui/Button'
 import Logo from '../components/ui/Logo'
 import { useToast } from '../components/Toast'
-import { supabase } from '../lib/supabase'
+import { supabase, supabaseConfigError } from '../lib/supabase'
 import { Field } from './_authShared'
 
 const PLAN = [
@@ -37,6 +37,12 @@ export default function Signup() {
     setErrorMsg(null)
     setLoading(true)
     try {
+      if (!supabase) {
+        const msg = supabaseConfigError ?? 'Supabase environment variables are not configured.'
+        setErrorMsg(msg)
+        push('error', 'Configuration error', msg)
+        return
+      }
       const { error } = await supabase.auth.signUp({
         email: email.trim(),
         password: pass,
@@ -65,6 +71,12 @@ export default function Signup() {
     setErrorMsg(null)
     setLoading(true)
     try {
+      if (!supabase) {
+        const msg = supabaseConfigError ?? 'Supabase environment variables are not configured.'
+        setErrorMsg(msg)
+        push('error', 'Configuration error', msg)
+        return
+      }
       const { data, error } = await supabase.auth.verifyOtp({
         email: email.trim(),
         token: otp.trim(),
@@ -88,6 +100,12 @@ export default function Signup() {
     setErrorMsg(null)
     setLoading(true)
     try {
+      if (!supabase) {
+        const msg = supabaseConfigError ?? 'Supabase environment variables are not configured.'
+        setErrorMsg(msg)
+        push('error', 'Configuration error', msg)
+        return
+      }
       const { error } = await supabase.auth.resend({
         type: 'signup',
         email: email.trim(),

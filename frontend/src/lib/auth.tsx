@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
-import { supabase } from './supabase'
+import { supabase, supabaseConfigError } from './supabase'
 
 export type UserProfile = {
   id: string
@@ -30,6 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
 
   const loadProfile = useCallback(async (userId: string) => {
+    if (!supabase) return
     const { data, error } = await supabase
       .from('profiles')
       .select('id, full_name, avatar_url, location, bio, plan, role, created_at')
@@ -52,6 +53,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session?.user?.id, loadProfile])
 
   useEffect(() => {
+    if (!supabase) {
+      setLoading(false)
+      return
+    }
     let active = true
 
     supabase.auth.getSession().then(async ({ data }) => {
@@ -81,10 +86,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadProfile])
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut()
+    if (supabase) {
+      await supabase.auth.signOut()
+    }
     setSession(null)
     setProfile(null)
   }, [])
+
+  if (supabaseConfigError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-bg px-5 py-12">
+        <div className="w-full max-w-lg rounded-3xl border border-rose-500/40 bg-surface p-8 shadow-ambient">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-rose-400">Configuration Error</p>
+          <h1 className="mt-3 font-display text-2xl font-semibold text-ink">
+            Supabase environment variables are not configured
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-ink-soft">{supabaseConfigError}</p>
+          <div className="mt-5 rounded-2xl border border-line bg-surface-2 p-4 font-mono text-xs text-ink-soft">
+            <p>VITE_SUPABASE_URL=https://&lt;your-project-ref&gt;.supabase.co</p>
+            <p className="mt-1">VITE_SUPABASE_ANON_KEY=&lt;your-anon-key&gt;</p>
+            <p className="mt-1">VITE_API_URL=http://localhost:4000</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <AuthContext.Provider

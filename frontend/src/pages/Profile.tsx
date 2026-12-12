@@ -9,7 +9,7 @@ import { useToast } from '../components/Toast'
 import { bookmarkedExperts } from '../data/products'
 import { getExpert } from '../data/experts'
 import { useAuth } from '../lib/auth'
-import { safeAvatarUrl, supabase } from '../lib/supabase'
+import { safeAvatarUrl, supabase, supabaseConfigError } from '../lib/supabase'
 
 const STATS = [
   { label: 'Portfolio value', value: '$84,210', delta: '+18.4% YTD', up: true },
@@ -37,6 +37,10 @@ export default function Profile() {
 
   const handleSave = async () => {
     if (!user) return
+    if (!supabase) {
+      push('error', 'Configuration error', supabaseConfigError ?? 'Supabase is not configured.')
+      return
+    }
     setSaving(true)
     try {
       const { error } = await supabase

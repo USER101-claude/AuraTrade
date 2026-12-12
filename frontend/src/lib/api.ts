@@ -1,8 +1,11 @@
-import { supabase } from './supabase'
+import { supabase, supabaseConfigError } from './supabase'
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ?? 'http://localhost:4000'
 
 export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
+  if (!supabase) {
+    throw new Error(supabaseConfigError ?? 'Supabase client is not configured.')
+  }
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
 
