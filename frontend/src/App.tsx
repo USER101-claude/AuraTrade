@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { AppLayout } from './components/AppLayout'
+import { ProtectedRoute } from './components/ProtectedRoute'
 import { Navbar } from './components/Navbar'
 import { Footer } from './components/Footer'
 
@@ -51,15 +52,17 @@ export default function App() {
           <Route path="/" element={<Layout><Landing /></Layout>} />
 
           {/* Authenticated app area */}
-          <Route path="/app" element={<AppLayout />}>
-            <Route index element={<Dashboard />} />
-            <Route path="experts" element={<Experts />} />
-            <Route path="experts/:id" element={<ExpertDetail />} />
-            <Route path="chat" element={<Chat />} />
-            <Route path="call/:bookId" element={<VideoCall />} />
-            <Route path="shop" element={<Marketplace />} />
-            <Route path="profile" element={<Profile />} />
-            <Route path="settings" element={<Settings />} />
+          <Route element={<ProtectedRoute />}>
+            <Route path="/app" element={<AppLayout />}>
+              <Route index element={<Dashboard />} />
+              <Route path="experts" element={<Experts />} />
+              <Route path="experts/:id" element={<ExpertDetail />} />
+              <Route path="chat" element={<Chat />} />
+              <Route path="call/:bookId" element={<VideoCall />} />
+              <Route path="shop" element={<Marketplace />} />
+              <Route path="profile" element={<Profile />} />
+              <Route path="settings" element={<Settings />} />
+            </Route>
           </Route>
         </Routes>
       </Suspense>

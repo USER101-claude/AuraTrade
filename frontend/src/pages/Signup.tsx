@@ -1,10 +1,11 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, Check, Mail, ShieldCheck, Sparkles, Star, TrendingUp, User, Lock } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '../components/ui/Button'
 import Logo from '../components/ui/Logo'
 import { useToast } from '../components/Toast'
+import { supabase } from '../lib/supabase'
 import { Field } from './_authShared'
 
 const PLAN = [
@@ -17,18 +18,90 @@ export default function Signup() {
   const [email, setEmail] = useState('')
   const [pass, setPass] = useState('')
   const [plan, setPlan] = useState(1)
+  const [step, setStep] = useState<'form' | 'otp'>('form')
+  const [otp, setOtp] = useState('')
+  const [resendCooldown, setResendCooldown] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const nav = useNavigate()
   const { push } = useToast()
 
-  const submit = (e: FormEvent) => {
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = setTimeout(() => setResendCooldown((c) => c - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [resendCooldown])
+
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
+    setErrorMsg(null)
     setLoading(true)
-    setTimeout(() => {
+    try {
+      const { error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password: pass,
+        options: {
+          data: {
+            full_name: name.trim(),
+            plan: plan === 1 ? 'premium' : 'free',
+          },
+        },
+      })
+      if (error) {
+        setErrorMsg(error.message)
+        push('error', 'Signup failed', error.message)
+        return
+      }
+      setStep('otp')
+      setResendCooldown(60)
+      push('info', 'Verification code sent', `Enter the 6-digit code sent to ${email.trim()}.`)
+    } finally {
       setLoading(false)
-      push('success', 'Account created', `Welcome to AuraTrade, ${name.split(' ')[0] || 'investor'}!`)
-      nav('/app')
-    }, 1300)
+    }
+  }
+
+  const verifyCode = async (e: FormEvent) => {
+    e.preventDefault()
+    setErrorMsg(null)
+    setLoading(true)
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: otp.trim(),
+        type: 'email',
+      })
+      if (error || !data.session) {
+        const msg = error?.message ?? 'Verification failed. Please check the code and try again.'
+        setErrorMsg(msg)
+        push('error', 'Invalid code', msg)
+        return
+      }
+      push('success', 'Email verified', `Welcome to AuraTrade, ${name.trim().split(' ')[0] || 'investor'}!`)
+      nav('/app', { replace: true })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const resendCode = async () => {
+    if (resendCooldown > 0 || loading) return
+    setErrorMsg(null)
+    setLoading(true)
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+      })
+      if (error) {
+        setErrorMsg(error.message)
+        push('error', 'Could not resend code', error.message)
+        return
+      }
+      setResendCooldown(60)
+      push('success', 'Code resent', `A new 6-digit code was sent to ${email.trim()}.`)
+    } finally {
+      setLoading(false)
+    }
   }
 
   const strong = pass.length >= 8 && /[A-Z]/.test(pass) && /\d/.test(pass)
@@ -84,9 +157,72 @@ export default function Signup() {
       <div className="flex items-center justify-center px-5 py-16 md:px-10">
         <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }} className="w-full max-w-md">
           <div className="lg:hidden"><Logo size={30} /></div>
-          <h1 className="mt-8 font-display text-4xl font-semibold text-ink">Create your account</h1>
-          <p className="mt-2 text-ink-soft">60 seconds to your first conversation with a verified advisor.</p>
+          <h1 className="mt-8 font-display text-4xl font-semibold text-ink">
+            {step === 'otp' ? 'Verify your email' : 'Create your account'}
+          </h1>
+          <p className="mt-2 text-ink-soft">
+            {step === 'otp'
+              ? `We sent a 6-digit verification code to ${email.trim()}.`
+              : '60 seconds to your first conversation with a verified advisor.'}
+          </p>
 
+          {step === 'otp' ? (
+            <form onSubmit={verifyCode} className="mt-9 space-y-5">
+              <Field label="6-digit verification code" icon={ShieldCheck}>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  required
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="123456"
+                  className="input-lux pl-11 font-mono tracking-[0.35em]"
+                />
+              </Field>
+
+              {errorMsg && (
+                <p className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-400">
+                  {errorMsg}
+                </p>
+              )}
+
+              <Button size="lg" className="w-full" disabled={loading || otp.length !== 6}>
+                {loading ? (
+                  <span className="flex items-center gap-2">
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#141007]/30 border-t-[#141007]" />
+                    Verifying…
+                  </span>
+                ) : (
+                  <>Verify &amp; continue <ArrowRight size={17} /></>
+                )}
+              </Button>
+
+              <div className="flex items-center justify-between text-xs text-ink-soft">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep('form')
+                    setOtp('')
+                    setErrorMsg(null)
+                  }}
+                  className="hover:text-gold"
+                >
+                  ← Edit email
+                </button>
+                <button
+                  type="button"
+                  disabled={resendCooldown > 0 || loading}
+                  onClick={resendCode}
+                  className="font-semibold text-gold disabled:opacity-50 hover:underline"
+                >
+                  {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
+                </button>
+              </div>
+            </form>
+          ) : (
           <form onSubmit={submit} className="mt-9 space-y-5">
             <Field label="Full name" icon={User}>
               <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Aarav Sharma" className="input-lux pl-11" />
@@ -138,6 +274,12 @@ export default function Signup() {
               </div>
             </div>
 
+            {errorMsg && (
+              <p className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-400">
+                {errorMsg}
+              </p>
+            )}
+
             <Button size="lg" className="w-full" disabled={loading}>
               {loading ? (
                 <span className="flex items-center gap-2">
@@ -149,6 +291,7 @@ export default function Signup() {
               )}
             </Button>
           </form>
+          )}
 
           <div className="my-7 flex items-center gap-4">
             <span className="h-px flex-1 bg-line" />

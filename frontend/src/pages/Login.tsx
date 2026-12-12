@@ -1,28 +1,45 @@
 import { motion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Mail, ShieldCheck, Sparkles, Star, TrendingUp } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '../components/ui/Button'
 import Logo from '../components/ui/Logo'
 import { useToast } from '../components/Toast'
+import { setRememberMePreference, supabase } from '../lib/supabase'
 import { Field } from './_authShared'
 
 export default function Login() {
   const [email, setEmail] = useState('')
   const [pass, setPass] = useState('')
+  const [rememberMe, setRememberMe] = useState(true)
   const [show, setShow] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const nav = useNavigate()
+  const location = useLocation()
   const { push } = useToast()
+  const redirectTo = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || '/app'
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
+    setErrorMsg(null)
     setLoading(true)
-    setTimeout(() => {
-      setLoading(false)
+    try {
+      setRememberMePreference(rememberMe)
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password: pass,
+      })
+      if (error) {
+        setErrorMsg(error.message)
+        push('error', 'Sign in failed', error.message)
+        return
+      }
       push('success', 'Welcome back', 'Signed in to your AuraTrade portal.')
-      nav('/app')
-    }, 1200)
+      nav(redirectTo, { replace: true })
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -110,10 +127,22 @@ export default function Login() {
 
             <div className="flex items-center justify-between">
               <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-soft">
-                <input type="checkbox" className="checkbox-lux" defaultChecked /> Remember me
+                <input
+                  type="checkbox"
+                  className="checkbox-lux"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                />{' '}
+                Remember me
               </label>
               <Link to="/signup" className="text-sm font-medium text-gold hover:underline">Forgot password?</Link>
             </div>
+
+            {errorMsg && (
+              <p className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-400">
+                {errorMsg}
+              </p>
+            )}
 
             <Button size="lg" className="w-full" disabled={loading}>
               {loading ? (

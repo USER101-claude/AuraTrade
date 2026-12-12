@@ -1,4 +1,5 @@
 import type { AvailabilityStatus } from '../../types'
+import { safeAvatarUrl } from '../../lib/supabase'
 
 const meta: Record<AvailabilityStatus, { label: string; dot: string; text: string }> = {
   online: { label: 'Available now', dot: 'bg-emerald-400', text: 'text-emerald-400' },
@@ -14,22 +15,43 @@ export function Avatar({
   ring = false,
   className = '',
 }: {
-  src: string
+  src?: string | null
   alt: string
   size?: number
   status?: AvailabilityStatus
   ring?: boolean
   className?: string
 }) {
+  const safeSrc = safeAvatarUrl(src)
+  const initials = alt
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('') || 'AT'
+
   return (
     <span className={`relative inline-flex shrink-0 ${className}`} style={{ width: size, height: size }}>
-      <img
-        src={src}
-        alt={alt}
-        loading="lazy"
-        className="h-full w-full rounded-full object-cover"
-        style={ring ? { boxShadow: '0 0 0 2px var(--surface), 0 0 0 5px color-mix(in srgb, var(--gold) 55%, transparent)' } : undefined}
-      />
+      {safeSrc ? (
+        <img
+          src={safeSrc}
+          alt={alt}
+          loading="lazy"
+          className="h-full w-full rounded-full object-cover"
+          style={ring ? { boxShadow: '0 0 0 2px var(--surface), 0 0 0 5px color-mix(in srgb, var(--gold) 55%, transparent)' } : undefined}
+        />
+      ) : (
+        <span
+          aria-label={alt}
+          className="flex h-full w-full items-center justify-center rounded-full bg-surface-2 font-display font-semibold text-gold"
+          style={{
+            fontSize: Math.max(12, Math.round(size * 0.34)),
+            ...(ring ? { boxShadow: '0 0 0 2px var(--surface), 0 0 0 5px color-mix(in srgb, var(--gold) 55%, transparent)' } : {}),
+          }}
+        >
+          {initials}
+        </span>
+      )}
       {status && (
         <span
           className={`absolute rounded-full border-2 border-[var(--bg)] ${meta[status].dot} ${status === 'online' ? 'animate-pulse-dot' : ''}`}

@@ -1,12 +1,15 @@
 import { motion } from 'framer-motion'
-import { Camera, Check, Crown, Edit3, Heart, Lock, ShieldCheck, Sparkles, TrendingUp, Video } from 'lucide-react'
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Camera, Check, Crown, Edit3, Heart, Lock, LogOut, ShieldCheck, Sparkles, TrendingUp, Video } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { Avatar } from '../components/ui/Avatar'
 import { Button } from '../components/ui/Button'
 import { Reveal } from '../components/ui/Reveal'
+import { useToast } from '../components/Toast'
 import { bookmarkedExperts } from '../data/products'
 import { getExpert } from '../data/experts'
+import { useAuth } from '../lib/auth'
+import { safeAvatarUrl, supabase } from '../lib/supabase'
 
 const STATS = [
   { label: 'Portfolio value', value: '$84,210', delta: '+18.4% YTD', up: true },
@@ -16,8 +19,56 @@ const STATS = [
 ]
 
 export default function Profile() {
+  const { user, profile, refreshProfile, signOut } = useAuth()
+  const { push } = useToast()
+  const nav = useNavigate()
   const [editing, setEditing] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [fullName, setFullName] = useState(profile?.full_name ?? '')
+  const [location, setLocation] = useState(profile?.location ?? '')
+  const [bio, setBio] = useState(profile?.bio ?? '')
   const saved = bookmarkedExperts.map((id) => getExpert(id)!).filter(Boolean)
+
+  useEffect(() => {
+    setFullName(profile?.full_name ?? '')
+    setLocation(profile?.location ?? '')
+    setBio(profile?.bio ?? '')
+  }, [profile])
+
+  const handleSave = async () => {
+    if (!user) return
+    setSaving(true)
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          full_name: fullName.trim().slice(0, 100),
+          location: location.trim().slice(0, 100),
+          bio: bio.trim().slice(0, 500),
+        })
+        .eq('id', user.id)
+
+      if (error) {
+        push('error', 'Update failed', error.message)
+        return
+      }
+      await refreshProfile()
+      setEditing(false)
+      push('success', 'Profile updated', 'Your changes have been saved.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleSignOut = async () => {
+    await signOut()
+    nav('/login', { replace: true })
+  }
+
+  const displayName = profile?.full_name || user?.email?.split('@')[0] || 'Investor'
+  const avatarSrc = safeAvatarUrl(profile?.avatar_url)
+  const memberBadge = profile?.plan === 'premium' ? 'Premium Member' : 'Free Member'
+  const memberSince = profile?.created_at ? new Date(profile.created_at).getFullYear() : new Date().getFullYear()
 
   return (
     <div className="space-y-8">
@@ -29,19 +80,21 @@ export default function Profile() {
             <div className="-mt-12 flex flex-wrap items-end justify-between gap-4">
               <div className="flex items-end gap-5">
                 <div className="relative">
-                  <Avatar src="https://randomuser.me/api/portraits/men/47.jpg" alt="Aarav Sharma" size={112} ring className="shadow-2xl" />
-                  <button className="absolute -bottom-1 -right-1 inline-flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-ink-soft transition-colors hover:text-gold">
+                  <Avatar src={avatarSrc} alt={displayName} size={112} ring className="shadow-2xl" />
+                  <button type="button" className="absolute -bottom-1 -right-1 inline-flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-ink-soft transition-colors hover:text-gold">
                     <Camera size={13} />
                   </button>
                 </div>
                 <div className="pb-1">
                   <div className="flex items-center gap-2.5">
-                    <h1 className="font-display text-3xl font-semibold text-ink">Aarav Sharma</h1>
+                    <h1 className="font-display text-3xl font-semibold text-ink">{displayName}</h1>
                     <span className="inline-flex items-center gap-1 rounded-full bg-gold/12 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-gold">
-                      <Crown size={12} /> Gold Member
+                      <Crown size={12} /> {memberBadge}
                     </span>
                   </div>
-                  <p className="mt-1 text-sm text-ink-soft">Venture investor · Mumbai, IN · Member since 2023</p>
+                  <p className="mt-1 text-sm text-ink-soft">
+                    {profile?.role ? `${profile.role.charAt(0).toUpperCase()}${profile.role.slice(1)}` : 'Client'} · {profile?.location || 'Location not set'} · Member since {memberSince}
+                  </p>
                 </div>
               </div>
               <div className="flex gap-2.5 pb-1">
@@ -49,6 +102,7 @@ export default function Profile() {
                   <Edit3 size={15} /> {editing ? 'Done' : 'Edit profile'}
                 </Button>
                 <Button to="/app/settings"><ShieldCheck size={15} /> Preferences</Button>
+                <Button variant="ghost" onClick={handleSignOut}><LogOut size={15} /> Sign out</Button>
               </div>
             </div>
           </div>
@@ -78,17 +132,32 @@ export default function Profile() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-ink-soft">Full name</label>
-                  <input defaultValue="Aarav Sharma" className="input-lux" />
+                  <input
+                    maxLength={100}
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Your full name"
+                    className="input-lux"
+                  />
                 </div>
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-ink-soft">Location</label>
-                  <input defaultValue="Mumbai, India" className="input-lux" />
+                  <input
+                    maxLength={100}
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    placeholder="City, Country"
+                    className="input-lux"
+                  />
                 </div>
                 <div className="sm:col-span-2">
                   <label className="mb-1.5 block text-xs font-semibold text-ink-soft">Short bio</label>
                   <textarea
                     rows={3}
-                    defaultValue="Angel investor focused on early-stage fintech and long-term index compounding. Currently building a covered-call ladder for my F&O sleeve."
+                    maxLength={500}
+                    value={bio}
+                    onChange={(e) => setBio(e.target.value)}
+                    placeholder="Tell advisors a bit about your investing goals..."
                     className="input-lux resize-none py-3"
                   />
                 </div>
@@ -96,8 +165,20 @@ export default function Profile() {
             </div>
             {editing && (
               <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-5 flex gap-3">
-                <Button onClick={() => setEditing(false)}>Save changes <Check size={16} /></Button>
-                <Button variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+                <Button onClick={handleSave} disabled={saving}>
+                  {saving ? 'Saving…' : 'Save changes'} <Check size={16} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setFullName(profile?.full_name ?? '')
+                    setLocation(profile?.location ?? '')
+                    setBio(profile?.bio ?? '')
+                    setEditing(false)
+                  }}
+                >
+                  Cancel
+                </Button>
               </motion.div>
             )}
           </div>
