@@ -10,6 +10,8 @@ import { Sparkline } from '../components/ui/Sparkline'
 import { sparkSeries } from '../data/products'
 import { experts } from '../data/experts'
 import { useBookings } from '../lib/bookings'
+import { useAuth } from '../lib/auth'
+import { displayName, planLabel } from '../lib/userDisplay'
 
 const idxSeries = [
   { t: '09:15', v: 26210 }, { t: '09:45', v: 26280 }, { t: '10:15', v: 26190 }, { t: '10:45', v: 26250 },
@@ -29,6 +31,10 @@ const FEED = [
 export default function Dashboard() {
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
   const { bookings } = useBookings()
+  const { user, profile, loading } = useAuth()
+  const name = displayName(profile, user?.email)
+  const firstName = name.split(/\s+/)[0] || name
+  const badge = planLabel(profile?.plan)
   const upcoming = bookings.filter((b) => b.status === 'upcoming').slice(0, 2)
   const rec = experts.filter((e) => ['adrian-cole', 'mira-bedrossian', 'riyaz-khan'].includes(e.id))
 
@@ -42,7 +48,11 @@ export default function Dashboard() {
           </Reveal>
           <Reveal delay={0.05}>
             <h1 className="mt-1 font-display text-3xl font-semibold text-ink md:text-4xl">
-              Good morning, <em className="gold-text italic">Aarav</em> ⚡
+              {loading ? (
+                <span className="inline-block h-9 w-56 animate-pulse rounded-xl bg-surface-2 align-middle" />
+              ) : (
+                <>Good morning, <em className="gold-text italic">{firstName}</em> ⚡</>
+              )}
             </h1>
           </Reveal>
           <Reveal delay={0.1}>
@@ -56,11 +66,23 @@ export default function Dashboard() {
               <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-gold animate-pulse-dot" />
             </button>
             <div className="flex items-center gap-3 rounded-full border border-line bg-surface py-1.5 pl-1.5 pr-4">
-              <Avatar src="https://randomuser.me/api/portraits/men/47.jpg" alt="Aarav Sharma" size={38} />
-              <div className="hidden sm:block">
-                <p className="text-xs font-semibold text-ink">Aarav Sharma</p>
-                <p className="text-[10px] text-ink-faint">Gold Member</p>
-              </div>
+              {loading ? (
+                <>
+                  <span className="h-[38px] w-[38px] animate-pulse rounded-full bg-surface-2" />
+                  <div className="hidden space-y-1.5 sm:block">
+                    <span className="block h-3 w-24 animate-pulse rounded bg-surface-2" />
+                    <span className="block h-2.5 w-16 animate-pulse rounded bg-surface-2" />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Avatar src={profile?.avatar_url} alt={name} size={38} />
+                  <div className="hidden sm:block">
+                    <p className="text-xs font-semibold text-ink">{name}</p>
+                    <p className="text-[10px] text-ink-faint">{badge}</p>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </Reveal>

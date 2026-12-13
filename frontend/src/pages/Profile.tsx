@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
-import { Camera, Check, Crown, Edit3, Heart, Lock, LogOut, ShieldCheck, Sparkles, TrendingUp, Video } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Camera, Check, Crown, Edit3, Heart, Lock, LogOut, ShieldCheck, Sparkles, TrendingUp, Upload, Video } from 'lucide-react'
+import { useRef, useState, type ChangeEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Avatar } from '../components/ui/Avatar'
 import { Button } from '../components/ui/Button'
@@ -10,6 +10,22 @@ import { bookmarkedExperts } from '../data/products'
 import { getExpert } from '../data/experts'
 import { useAuth } from '../lib/auth'
 import { safeAvatarUrl, supabase, supabaseConfigError } from '../lib/supabase'
+import { displayName as getDisplayName, planLabel } from '../lib/userDisplay'
+
+const ALLOWED_AVATAR_MIME: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+}
+const MAX_AVATAR_BYTES = 2 * 1024 * 1024
+
+function extractAvatarStoragePath(avatarUrl?: string | null): string | null {
+  if (!avatarUrl) return null
+  const marker = '/storage/v1/object/public/avatars/'
+  const idx = avatarUrl.indexOf(marker)
+  if (idx === -1) return null
+  return decodeURIComponent(avatarUrl.slice(idx + marker.length).split('?')[0])
+}
 
 const STATS = [
   { label: 'Portfolio value', value: '$84,210', delta: '+18.4% YTD', up: true },
@@ -19,21 +35,27 @@ const STATS = [
 ]
 
 export default function Profile() {
-  const { user, profile, refreshProfile, signOut } = useAuth()
+  const { user, profile, loading, refreshProfile, signOut } = useAuth()
   const { push } = useToast()
   const nav = useNavigate()
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [fullName, setFullName] = useState(profile?.full_name ?? '')
-  const [location, setLocation] = useState(profile?.location ?? '')
-  const [bio, setBio] = useState(profile?.bio ?? '')
+  const [uploadingPhoto, setUploadingPhoto] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const [fullName, setFullName] = useState('')
+  const [location, setLocation] = useState('')
+  const [bio, setBio] = useState('')
   const saved = bookmarkedExperts.map((id) => getExpert(id)!).filter(Boolean)
 
-  useEffect(() => {
-    setFullName(profile?.full_name ?? '')
-    setLocation(profile?.location ?? '')
-    setBio(profile?.bio ?? '')
-  }, [profile])
+  const toggleEditing = () => {
+    if (!editing) {
+      setFullName(profile?.full_name ?? '')
+      setLocation(profile?.location ?? '')
+      setBio(profile?.bio ?? '')
+    }
+    setEditing((v) => !v)
+  }
 
   const handleSave = async () => {
     if (!user) return
@@ -64,14 +86,84 @@ export default function Profile() {
     }
   }
 
+  const handlePhotoSelected = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !user) return
+
+    setUploadError(null)
+    const ext = ALLOWED_AVATAR_MIME[file.type]
+    if (!ext) {
+      const msg = 'Only JPEG, PNG, and WebP images are allowed.'
+      setUploadError(msg)
+      push('error', 'Invalid file type', msg)
+      return
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      const msg = 'Profile photo must be 2 MB or smaller.'
+      setUploadError(msg)
+      push('error', 'File too large', msg)
+      return
+    }
+    if (!supabase) {
+      const msg = supabaseConfigError ?? 'Supabase is not configured.'
+      setUploadError(msg)
+      push('error', 'Configuration error', msg)
+      return
+    }
+
+    const previousAvatarPath = extractAvatarStoragePath(profile?.avatar_url)
+    const objectPath = `${user.id}/avatar-${Date.now()}.${ext}`
+
+    setUploadingPhoto(true)
+    try {
+      const { error: uploadErr } = await supabase.storage
+        .from('avatars')
+        .upload(objectPath, file, { upsert: false, contentType: file.type })
+
+      if (uploadErr) {
+        setUploadError(uploadErr.message)
+        push('error', 'Upload failed', uploadErr.message)
+        return
+      }
+
+      const { data: publicUrlData } = supabase.storage.from('avatars').getPublicUrl(objectPath)
+      const nextUrl = publicUrlData.publicUrl
+
+      const { error: updateErr } = await supabase
+        .from('profiles')
+        .update({ avatar_url: nextUrl })
+        .eq('id', user.id)
+
+      if (updateErr) {
+        setUploadError(updateErr.message)
+        push('error', 'Could not save photo', updateErr.message)
+        return
+      }
+
+      await refreshProfile()
+      push('success', 'Photo updated', 'Your profile photo has been updated.')
+
+      if (previousAvatarPath && previousAvatarPath !== objectPath) {
+        try {
+          await supabase.storage.from('avatars').remove([previousAvatarPath])
+        } catch {
+          // Ignore cleanup errors for previous avatar
+        }
+      }
+    } finally {
+      setUploadingPhoto(false)
+    }
+  }
+
   const handleSignOut = async () => {
     await signOut()
     nav('/login', { replace: true })
   }
 
-  const displayName = profile?.full_name || user?.email?.split('@')[0] || 'Investor'
+  const displayName = getDisplayName(profile, user?.email)
   const avatarSrc = safeAvatarUrl(profile?.avatar_url)
-  const memberBadge = profile?.plan === 'premium' ? 'Premium Member' : 'Free Member'
+  const memberBadge = planLabel(profile?.plan)
   const memberSince = profile?.created_at ? new Date(profile.created_at).getFullYear() : new Date().getFullYear()
 
   return (
@@ -84,31 +176,69 @@ export default function Profile() {
             <div className="-mt-12 flex flex-wrap items-end justify-between gap-4">
               <div className="flex items-end gap-5">
                 <div className="relative">
-                  <Avatar src={avatarSrc} alt={displayName} size={112} ring className="shadow-2xl" />
-                  <button type="button" className="absolute -bottom-1 -right-1 inline-flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-ink-soft transition-colors hover:text-gold">
+                  {loading ? (
+                    <span className="block h-28 w-28 animate-pulse rounded-full bg-surface-2" />
+                  ) : (
+                    <Avatar src={avatarSrc} alt={displayName} size={112} ring className="shadow-2xl" />
+                  )}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handlePhotoSelected}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingPhoto || loading}
+                    onClick={() => fileInputRef.current?.click()}
+                    aria-label="Upload profile photo"
+                    className="absolute -bottom-1 -right-1 inline-flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-ink-soft transition-colors hover:text-gold disabled:opacity-50"
+                  >
                     <Camera size={13} />
                   </button>
                 </div>
                 <div className="pb-1">
-                  <div className="flex items-center gap-2.5">
-                    <h1 className="font-display text-3xl font-semibold text-ink">{displayName}</h1>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-gold/12 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-gold">
-                      <Crown size={12} /> {memberBadge}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm text-ink-soft">
-                    {profile?.role ? `${profile.role.charAt(0).toUpperCase()}${profile.role.slice(1)}` : 'Client'} · {profile?.location || 'Location not set'} · Member since {memberSince}
-                  </p>
+                  {loading ? (
+                    <div className="space-y-2">
+                      <span className="block h-8 w-44 animate-pulse rounded-xl bg-surface-2" />
+                      <span className="block h-4 w-60 animate-pulse rounded bg-surface-2" />
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-2.5">
+                        <h1 className="font-display text-3xl font-semibold text-ink">{displayName}</h1>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-gold/12 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-gold">
+                          <Crown size={12} /> {memberBadge}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-sm text-ink-soft">
+                        {profile?.role ? `${profile.role.charAt(0).toUpperCase()}${profile.role.slice(1)}` : 'Client'} · {profile?.location || 'Location not set'} · Member since {memberSince}
+                      </p>
+                    </>
+                  )}
                 </div>
               </div>
-              <div className="flex gap-2.5 pb-1">
-                <Button variant="outline" onClick={() => setEditing((v) => !v)}>
+              <div className="flex flex-wrap gap-2.5 pb-1">
+                <Button
+                  variant="outline"
+                  disabled={uploadingPhoto || loading}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Upload size={15} /> {uploadingPhoto ? 'Uploading…' : 'Upload photo'}
+                </Button>
+                <Button variant="outline" onClick={toggleEditing}>
                   <Edit3 size={15} /> {editing ? 'Done' : 'Edit profile'}
                 </Button>
                 <Button to="/app/settings"><ShieldCheck size={15} /> Preferences</Button>
                 <Button variant="ghost" onClick={handleSignOut}><LogOut size={15} /> Sign out</Button>
               </div>
             </div>
+            {uploadError && (
+              <p className="mt-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-400">
+                {uploadError}
+              </p>
+            )}
           </div>
         </div>
       </Reveal>
@@ -138,7 +268,7 @@ export default function Profile() {
                   <label className="mb-1.5 block text-xs font-semibold text-ink-soft">Full name</label>
                   <input
                     maxLength={100}
-                    value={fullName}
+                    value={editing ? fullName : (profile?.full_name ?? '')}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Your full name"
                     className="input-lux"
@@ -148,7 +278,7 @@ export default function Profile() {
                   <label className="mb-1.5 block text-xs font-semibold text-ink-soft">Location</label>
                   <input
                     maxLength={100}
-                    value={location}
+                    value={editing ? location : (profile?.location ?? '')}
                     onChange={(e) => setLocation(e.target.value)}
                     placeholder="City, Country"
                     className="input-lux"
@@ -159,7 +289,7 @@ export default function Profile() {
                   <textarea
                     rows={3}
                     maxLength={500}
-                    value={bio}
+                    value={editing ? bio : (profile?.bio ?? '')}
                     onChange={(e) => setBio(e.target.value)}
                     placeholder="Tell advisors a bit about your investing goals..."
                     className="input-lux resize-none py-3"

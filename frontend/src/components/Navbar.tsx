@@ -5,6 +5,9 @@ import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useCart } from './Cart'
 import Logo from './ui/Logo'
 import { ThemeToggle } from './ui/ThemeToggle'
+import { Avatar } from './ui/Avatar'
+import { useAuth } from '../lib/auth'
+import { displayName } from '../lib/userDisplay'
 
 const NAV: { to: string; label: string; end?: boolean }[] = [
   { to: '/', label: 'Home', end: true },
@@ -20,6 +23,8 @@ export function Navbar() {
   const { scrollY } = useScroll()
   const location = useLocation()
   const { count, openCart } = useCart()
+  const { session, user, profile, loading } = useAuth()
+  const userName = displayName(profile, user?.email)
 
   useEffect(() => scrollY.on('change', (v) => setScrolled(v > 24)), [scrollY])
   useEffect(() => setMobileOpen(false), [location.pathname])
@@ -83,20 +88,35 @@ export function Navbar() {
                 </motion.span>
               )}
             </button>
-            <Link
-              to="/login"
-              className="hidden h-10 items-center gap-2 rounded-full border border-line bg-surface px-5 text-sm font-semibold text-ink-soft transition-colors hover:border-gold/50 hover:text-gold lg:inline-flex"
-            >
-              Sign in
-              <LogIn size={15} />
-            </Link>
-            <Link
-              to="/app"
-              className="hidden h-10 items-center gap-2 rounded-full bg-gradient-to-br from-gold-strong via-gold to-[#a8791a] px-5 text-sm font-semibold text-[#141007] shadow-[0_10px_30px_-10px_var(--glow)] transition-all hover:brightness-105 hover:shadow-[0_16px_40px_-12px_var(--glow)] lg:inline-flex"
-            >
-              My Portal
-              <ArrowUpRight size={15} />
-            </Link>
+            {loading ? (
+              <span className="hidden h-10 w-32 animate-pulse rounded-full border border-line bg-surface lg:inline-flex" />
+            ) : session ? (
+              <Link
+                to="/app"
+                className="hidden h-10 items-center gap-2.5 rounded-full border border-line bg-surface pl-1.5 pr-4 text-sm font-semibold text-ink transition-colors hover:border-gold/50 hover:text-gold lg:inline-flex"
+              >
+                <Avatar src={profile?.avatar_url} alt={userName} size={28} />
+                <span className="max-w-[140px] truncate">{userName}</span>
+                <ArrowUpRight size={14} className="text-gold" />
+              </Link>
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  className="hidden h-10 items-center gap-2 rounded-full border border-line bg-surface px-5 text-sm font-semibold text-ink-soft transition-colors hover:border-gold/50 hover:text-gold lg:inline-flex"
+                >
+                  Sign in
+                  <LogIn size={15} />
+                </Link>
+                <Link
+                  to="/app"
+                  className="hidden h-10 items-center gap-2 rounded-full bg-gradient-to-br from-gold-strong via-gold to-[#a8791a] px-5 text-sm font-semibold text-[#141007] shadow-[0_10px_30px_-10px_var(--glow)] transition-all hover:brightness-105 hover:shadow-[0_16px_40px_-12px_var(--glow)] lg:inline-flex"
+                >
+                  My Portal
+                  <ArrowUpRight size={15} />
+                </Link>
+              </>
+            )}
             <button
               onClick={() => setMobileOpen(true)}
               className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface text-ink lg:hidden"
@@ -160,11 +180,13 @@ export function Navbar() {
                   to="/app"
                   className="flex h-12 w-full items-center justify-center rounded-full bg-gradient-to-br from-gold-strong via-gold to-[#a8791a] text-sm font-semibold text-[#141007]"
                 >
-                  Open My Portal
+                  {session ? `Open Portal · ${userName}` : 'Open My Portal'}
                 </Link>
-                <Link to="/login" className="flex h-12 w-full items-center justify-center rounded-full border border-line text-sm font-semibold text-ink">
-                  Sign in
-                </Link>
+                {!session && (
+                  <Link to="/login" className="flex h-12 w-full items-center justify-center rounded-full border border-line text-sm font-semibold text-ink">
+                    Sign in
+                  </Link>
+                )}
               </div>
             </motion.div>
           </>

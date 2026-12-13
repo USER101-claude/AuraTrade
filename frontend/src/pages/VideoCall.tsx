@@ -8,6 +8,8 @@ import { Link, useParams } from 'react-router-dom'
 import { Avatar } from '../components/ui/Avatar'
 import { useToast } from '../components/Toast'
 import { getExpert } from '../data/experts'
+import { useAuth } from '../lib/auth'
+import { displayName, initials as getInitials } from '../lib/userDisplay'
 
 const MOCK = [
   { who: 'them', text: "Alright, first let's look at your option chain exposure.", t: '10:31' },
@@ -29,6 +31,10 @@ export default function VideoCall() {
   const { bookId } = useParams()
   const expert = useMemo(() => getExpert('adrian-cole')!, [])
   const { push } = useToast()
+  const { user, profile } = useAuth()
+  const userName = displayName(profile, user?.email)
+  const userInitials = getInitials(userName)
+  const userFirstName = userName.split(/\s+/)[0] || userName
 
   const [connecting, setConnecting] = useState(true)
   const [micOn, setMicOn] = useState(true)
@@ -123,13 +129,13 @@ export default function VideoCall() {
             <div className="relative overflow-hidden rounded-2xl border border-white/15 bg-[#121216] shadow-2xl">
               <div className="flex h-36 items-center justify-center">
                 {camOn ? (
-                  <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br to-gold from-gold-strong/40 text-[#141007]">AS</span>
+                  <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br to-gold from-gold-strong/40 text-[#141007] font-semibold">{userInitials}</span>
                 ) : (
                   <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-gold/12 text-gold"><CameraOff size={20} /></span>
                 )}
               </div>
               <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/80 to-transparent px-3 py-2">
-                <span className="text-[11px] font-semibold text-white">You · Aarav</span>
+                <span className="text-[11px] font-semibold text-white">You · {userFirstName}</span>
                 {micOn ? (
                   <span className="flex items-end gap-0.5">
                     {[0, 1, 2].map((i) => (

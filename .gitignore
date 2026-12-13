@@ -1,8 +1,8 @@
-# secrets
+# Environment files
 .env
 .env.*
 !.env.example
 
-# dependencies and builds
-node_modules
-dist
+# Dependencies & build outputs
+node_modules/
+dist/

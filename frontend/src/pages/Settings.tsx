@@ -6,6 +6,8 @@ import { Reveal } from '../components/ui/Reveal'
 import { ThemeToggle } from '../components/ui/ThemeToggle'
 import { useToast } from '../components/Toast'
 import { useTheme } from '../lib/theme'
+import { useAuth } from '../lib/auth'
+import { planLabel } from '../lib/userDisplay'
 
 function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -25,6 +27,7 @@ function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void 
 export default function Settings() {
   const { push } = useToast()
   const { theme } = useTheme()
+  const { profile, loading } = useAuth()
   const [notifs, setNotifs] = useState({
     calls: true, markets: true, marketing: false, promo: true,
   })
@@ -121,7 +124,14 @@ export default function Settings() {
           <section className="h-full rounded-3xl border border-line bg-surface p-6">
             <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-ink"><CreditCard size={17} className="text-gold" /> Billing & plan</h2>
             <div className="mt-5 rounded-2xl border border-gold/40 bg-gradient-to-br from-gold/10 to-transparent p-5">
-              <p className="flex items-center gap-2 text-sm font-bold text-ink"><Sparkles size={15} className="text-gold" /> Gold Member</p>
+              <p className="flex items-center gap-2 text-sm font-bold text-ink">
+                <Sparkles size={15} className="text-gold" />{' '}
+                {loading ? (
+                  <span className="inline-block h-4 w-28 animate-pulse rounded bg-surface-2" />
+                ) : (
+                  planLabel(profile?.plan)
+                )}
+              </p>
               <p className="mt-1 text-xs text-ink-soft">$19/month · renews Oct 1, 2026</p>
               <div className="mt-4 flex items-center gap-2">
                 <span className="font-mono text-xs text-ink-soft">•••• 4821</span>

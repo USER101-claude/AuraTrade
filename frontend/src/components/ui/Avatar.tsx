@@ -1,5 +1,6 @@
 import type { AvailabilityStatus } from '../../types'
 import { safeAvatarUrl } from '../../lib/supabase'
+import { initials as getInitials } from '../../lib/userDisplay'
 
 const meta: Record<AvailabilityStatus, { label: string; dot: string; text: string }> = {
   online: { label: 'Available now', dot: 'bg-emerald-400', text: 'text-emerald-400' },
@@ -23,12 +24,7 @@ export function Avatar({
   className?: string
 }) {
   const safeSrc = safeAvatarUrl(src)
-  const initials = alt
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? '')
-    .join('') || 'AT'
+  const initials = getInitials(alt)
 
   return (
     <span className={`relative inline-flex shrink-0 ${className}`} style={{ width: size, height: size }}>

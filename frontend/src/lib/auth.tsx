@@ -27,7 +27,7 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<UserProfile | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(Boolean(supabase))
 
   const loadProfile = useCallback(async (userId: string) => {
     if (!supabase) return
@@ -44,19 +44,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile(data as UserProfile)
   }, [])
 
+  const userId = session?.user?.id
+
   const refreshProfile = useCallback(async () => {
-    if (!session?.user?.id) {
+    if (!userId) {
       setProfile(null)
       return
     }
-    await loadProfile(session.user.id)
-  }, [session?.user?.id, loadProfile])
+    await loadProfile(userId)
+  }, [userId, loadProfile])
 
   useEffect(() => {
-    if (!supabase) {
-      setLoading(false)
-      return
-    }
+    if (!supabase) return
     let active = true
 
     supabase.auth.getSession().then(async ({ data }) => {

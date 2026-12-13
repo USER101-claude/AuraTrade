@@ -6,6 +6,9 @@ import {
 import { NavLink, Outlet } from 'react-router-dom'
 import { useCart } from './Cart'
 import { Navbar } from './Navbar'
+import { Avatar } from './ui/Avatar'
+import { useAuth } from '../lib/auth'
+import { displayName, planLabel } from '../lib/userDisplay'
 
 const NAV = [
   { to: '/app', label: 'Overview', icon: LayoutGrid, end: true },
@@ -21,6 +24,10 @@ const BOTTOM = [
 
 export function AppLayout() {
   const { count } = useCart()
+  const { user, profile, loading } = useAuth()
+  const userName = displayName(profile, user?.email)
+  const badge = planLabel(profile?.plan)
+
   return (
     <div className="min-h-screen">
       <Navbar />
@@ -55,6 +62,25 @@ export function AppLayout() {
             ))}
           </nav>
           <nav className="space-y-1.5">
+            <div className="mb-2 flex items-center gap-3 rounded-2xl border border-line bg-surface-2 p-3">
+              {loading ? (
+                <>
+                  <span className="h-9 w-9 shrink-0 animate-pulse rounded-full bg-surface" />
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <span className="block h-3 w-24 animate-pulse rounded bg-surface" />
+                    <span className="block h-2.5 w-16 animate-pulse rounded bg-surface" />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Avatar src={profile?.avatar_url} alt={userName} size={36} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-ink">{userName}</p>
+                    <p className="truncate text-[10px] text-ink-faint">{badge}</p>
+                  </div>
+                </>
+              )}
+            </div>
             {BOTTOM.map((n) => (
               <NavLink
                 key={n.to}
