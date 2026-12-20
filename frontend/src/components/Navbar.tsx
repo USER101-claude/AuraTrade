@@ -8,6 +8,7 @@ import { ThemeToggle } from './ui/ThemeToggle'
 import { Avatar } from './ui/Avatar'
 import { useAuth } from '../lib/auth'
 import { displayName } from '../lib/userDisplay'
+import { getRoleHome } from './RoleRoute'
 
 const NAV: { to: string; label: string; end?: boolean }[] = [
   { to: '/', label: 'Home', end: true },
@@ -25,6 +26,14 @@ export function Navbar() {
   const { count, openCart } = useCart()
   const { session, user, profile, loading } = useAuth()
   const userName = displayName(profile, user?.email)
+  const portalHome = getRoleHome(profile?.role)
+  const navLinks =
+    session && profile?.role && profile.role !== 'client'
+      ? [
+          { to: '/', label: 'Home', end: true },
+          { to: portalHome, label: profile.role === 'admin' ? 'Admin' : 'Advisor', end: true },
+        ]
+      : NAV
 
   useEffect(() => scrollY.on('change', (v) => setScrolled(v > 24)), [scrollY])
   useEffect(() => setMobileOpen(false), [location.pathname])
@@ -43,7 +52,7 @@ export function Navbar() {
           <Logo />
 
           <nav className="hidden items-center gap-1 lg:flex">
-            {NAV.map((n) => (
+            {navLinks.map((n) => (
               <NavLink
                 key={n.to}
                 to={n.to}
@@ -92,7 +101,7 @@ export function Navbar() {
               <span className="hidden h-10 w-32 animate-pulse rounded-full border border-line bg-surface lg:inline-flex" />
             ) : session ? (
               <Link
-                to="/app"
+                to={portalHome}
                 className="hidden h-10 items-center gap-2.5 rounded-full border border-line bg-surface pl-1.5 pr-4 text-sm font-semibold text-ink transition-colors hover:border-gold/50 hover:text-gold lg:inline-flex"
               >
                 <Avatar src={profile?.avatar_url} alt={userName} size={28} />
@@ -152,7 +161,7 @@ export function Navbar() {
                 </button>
               </div>
               <nav className="mt-10 flex flex-col gap-1">
-                {NAV.map((n, i) => (
+                {navLinks.map((n, i) => (
                   <motion.div
                     key={n.to}
                     initial={{ opacity: 0, x: 24 }}
@@ -177,7 +186,7 @@ export function Navbar() {
               <div className="mt-auto space-y-3">
                 <ThemeToggle />
                 <Link
-                  to="/app"
+                  to={portalHome}
                   className="flex h-12 w-full items-center justify-center rounded-full bg-gradient-to-br from-gold-strong via-gold to-[#a8791a] text-sm font-semibold text-[#141007]"
                 >
                   {session ? `Open Portal · ${userName}` : 'Open My Portal'}

@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion'
 import {
-  ChartNoAxesCombined, LayoutGrid, Settings,
-  ShoppingBag, UserRound, Video, VideoOff,
+  BadgeCheck, ChartNoAxesCombined, LayoutGrid, Settings,
+  ShieldCheck, ShoppingBag, UserRound, Video, VideoOff,
 } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useCart } from './Cart'
@@ -10,15 +10,34 @@ import { Avatar } from './ui/Avatar'
 import { useAuth } from '../lib/auth'
 import { displayName, planLabel } from '../lib/userDisplay'
 
-const NAV = [
+type NavItem = {
+  to: string
+  label: string
+  icon: typeof LayoutGrid
+  end?: boolean
+  badge?: 'use-cart'
+}
+
+const CLIENT_NAV: NavItem[] = [
   { to: '/app', label: 'Overview', icon: LayoutGrid, end: true },
   { to: '/app/experts', label: 'Advisors', icon: UserRound },
   { to: '/app/chat', label: 'Messages', icon: Video },
   { to: '/app/shop', label: 'The Vault', icon: ShoppingBag, badge: 'use-cart' },
+  { to: '/app/apply-advisor', label: 'Apply as Advisor', icon: BadgeCheck },
   { to: '/app/profile', label: 'Profile', icon: ChartNoAxesCombined },
 ]
 
-const BOTTOM = [
+const ADVISOR_NAV: NavItem[] = [
+  { to: '/advisor', label: 'Advisor Portal', icon: LayoutGrid, end: true },
+  { to: '/app/profile', label: 'Profile', icon: ChartNoAxesCombined },
+]
+
+const ADMIN_NAV: NavItem[] = [
+  { to: '/admin', label: 'Admin Console', icon: ShieldCheck, end: true },
+  { to: '/app/profile', label: 'Profile', icon: ChartNoAxesCombined },
+]
+
+const BOTTOM: NavItem[] = [
   { to: '/app/settings', label: 'Settings', icon: Settings },
 ]
 
@@ -26,7 +45,9 @@ export function AppLayout() {
   const { count } = useCart()
   const { user, profile, loading } = useAuth()
   const userName = displayName(profile, user?.email)
-  const badge = planLabel(profile?.plan)
+  const role = profile?.role ?? 'client'
+  const badge = role === 'client' ? planLabel(profile?.plan) : `${role.charAt(0).toUpperCase()}${role.slice(1)}`
+  const navItems = role === 'admin' ? ADMIN_NAV : role === 'advisor' ? ADVISOR_NAV : CLIENT_NAV
 
   return (
     <div className="min-h-screen">
@@ -34,7 +55,7 @@ export function AppLayout() {
       <div className="mx-auto flex max-w-7xl gap-6 px-5 pt-24 md:px-8">
         <aside className="sticky top-24 hidden h-[calc(100vh-120px)] w-60 shrink-0 flex-col justify-between lg:flex">
           <nav className="space-y-1.5">
-            {NAV.map((n) => (
+            {navItems.map((n) => (
               <NavLink
                 key={n.to}
                 to={n.to}
@@ -101,22 +122,24 @@ export function AppLayout() {
                 )}
               </NavLink>
             ))}
-            <div className="mt-2 rounded-2xl border border-line bg-surface-2 p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold text-ink">
-                <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-                </span>
-                Markets open
+            {role === 'client' && (
+              <div className="mt-2 rounded-2xl border border-line bg-surface-2 p-4">
+                <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+                  </span>
+                  Markets open
+                </div>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-ink-faint">Your advisors are online for live video sessions.</p>
+                <NavLink
+                  to="/app/call/b-1001"
+                  className="mt-3 flex h-9 items-center justify-center gap-2 rounded-full bg-gradient-to-br from-gold-strong via-gold to-[#a8791a] text-xs font-bold text-[#141007]"
+                >
+                  <Video size={13} /> Join session
+                </NavLink>
               </div>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-ink-faint">Your advisors are online for live video sessions.</p>
-              <NavLink
-                to="/app/call/b-1001"
-                className="mt-3 flex h-9 items-center justify-center gap-2 rounded-full bg-gradient-to-br from-gold-strong via-gold to-[#a8791a] text-xs font-bold text-[#141007]"
-              >
-                <Video size={13} /> Join session
-              </NavLink>
-            </div>
+            )}
           </nav>
         </aside>
 
@@ -129,7 +152,7 @@ export function AppLayout() {
 
       {/* mobile bottom nav */}
       <div className="glass fixed inset-x-4 bottom-4 z-40 flex items-center justify-around rounded-3xl border border-line px-2 py-2 lg:hidden">
-        {NAV.map((n) => (
+        {navItems.map((n) => (
           <NavLink
             key={n.to}
             to={n.to}

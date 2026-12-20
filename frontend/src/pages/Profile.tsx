@@ -18,6 +18,7 @@ const ALLOWED_AVATAR_MIME: Record<string, string> = {
   'image/webp': 'webp',
 }
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024
+const E164_REGEX = /^\+[1-9]\d{6,14}$/
 
 function extractAvatarStoragePath(avatarUrl?: string | null): string | null {
   if (!avatarUrl) return null
@@ -46,6 +47,9 @@ export default function Profile() {
   const [fullName, setFullName] = useState('')
   const [location, setLocation] = useState('')
   const [bio, setBio] = useState('')
+  const [phone, setPhone] = useState('')
+  const [notifyEmail, setNotifyEmail] = useState(true)
+  const [notifySms, setNotifySms] = useState(false)
   const saved = bookmarkedExperts.map((id) => getExpert(id)!).filter(Boolean)
 
   const toggleEditing = () => {
@@ -53,6 +57,9 @@ export default function Profile() {
       setFullName(profile?.full_name ?? '')
       setLocation(profile?.location ?? '')
       setBio(profile?.bio ?? '')
+      setPhone(profile?.phone ?? '')
+      setNotifyEmail(profile?.notify_email ?? true)
+      setNotifySms(profile?.notify_sms ?? false)
     }
     setEditing((v) => !v)
   }
@@ -63,6 +70,11 @@ export default function Profile() {
       push('error', 'Configuration error', supabaseConfigError ?? 'Supabase is not configured.')
       return
     }
+    const trimmedPhone = phone.trim()
+    if (trimmedPhone && !E164_REGEX.test(trimmedPhone)) {
+      push('error', 'Invalid phone number', 'Include country code, e.g. +919876543210')
+      return
+    }
     setSaving(true)
     try {
       const { error } = await supabase
@@ -71,6 +83,9 @@ export default function Profile() {
           full_name: fullName.trim().slice(0, 100),
           location: location.trim().slice(0, 100),
           bio: bio.trim().slice(0, 500),
+          phone: trimmedPhone || null,
+          notify_email: notifyEmail,
+          notify_sms: notifySms,
         })
         .eq('id', user.id)
 
@@ -285,6 +300,18 @@ export default function Profile() {
                   />
                 </div>
                 <div className="sm:col-span-2">
+                  <label className="mb-1.5 block text-xs font-semibold text-ink-soft">
+                    Phone number <span className="font-normal text-ink-faint">(Include country code, e.g. +919876543210)</span>
+                  </label>
+                  <input
+                    type="tel"
+                    value={editing ? phone : (profile?.phone ?? '')}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+919876543210"
+                    className="input-lux"
+                  />
+                </div>
+                <div className="sm:col-span-2">
                   <label className="mb-1.5 block text-xs font-semibold text-ink-soft">Short bio</label>
                   <textarea
                     rows={3}
@@ -294,6 +321,29 @@ export default function Profile() {
                     placeholder="Tell advisors a bit about your investing goals..."
                     className="input-lux resize-none py-3"
                   />
+                </div>
+                <div className="space-y-2 rounded-2xl border border-line bg-surface-2 p-3.5 text-xs text-ink-soft sm:col-span-2">
+                  <label className="flex cursor-pointer items-center gap-2.5 text-ink">
+                    <input
+                      type="checkbox"
+                      className="checkbox-lux"
+                      checked={editing ? notifyEmail : (profile?.notify_email ?? true)}
+                      onChange={(e) => setNotifyEmail(e.target.checked)}
+                    />
+                    <span>Email notifications</span>
+                  </label>
+                  <div>
+                    <label className="flex cursor-pointer items-center gap-2.5 text-ink">
+                      <input
+                        type="checkbox"
+                        className="checkbox-lux"
+                        checked={editing ? notifySms : (profile?.notify_sms ?? false)}
+                        onChange={(e) => setNotifySms(e.target.checked)}
+                      />
+                      <span>SMS notifications</span>
+                    </label>
+                    <p className="mt-1 pl-6 text-[11px] text-ink-faint">SMS needs a verified number (coming soon).</p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -308,6 +358,9 @@ export default function Profile() {
                     setFullName(profile?.full_name ?? '')
                     setLocation(profile?.location ?? '')
                     setBio(profile?.bio ?? '')
+                    setPhone(profile?.phone ?? '')
+                    setNotifyEmail(profile?.notify_email ?? true)
+                    setNotifySms(profile?.notify_sms ?? false)
                     setEditing(false)
                   }}
                 >

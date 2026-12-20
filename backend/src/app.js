@@ -4,6 +4,8 @@ import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
 import { env } from './config/env.js'
 import { requireAuth } from './middleware/auth.js'
+import advisorsRouter from './routes/advisors.js'
+import adminRouter from './routes/admin.js'
 
 export function createApp() {
   const app = express()
@@ -36,6 +38,9 @@ export function createApp() {
   app.get('/api/v1/auth/me', requireAuth, (req, res) => {
     res.status(200).json({ user: req.user })
   })
+
+  app.use('/api/v1/advisors', advisorsRouter)
+  app.use('/api/v1/admin', adminRouter)
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Not found' })

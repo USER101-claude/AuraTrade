@@ -1,12 +1,16 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, Check, Mail, ShieldCheck, Sparkles, Star, TrendingUp, User, Lock } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Mail, Phone, ShieldCheck, Sparkles, Star, TrendingUp, User, Lock } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '../components/ui/Button'
 import Logo from '../components/ui/Logo'
 import { useToast } from '../components/Toast'
 import { supabase, supabaseConfigError } from '../lib/supabase'
+import { useAuth } from '../lib/auth'
+import { getRoleHome } from '../components/RoleRoute'
 import { Field } from './_authShared'
+
+const E164_REGEX = /^\+[1-9]\d{6,14}$/
 
 const PLAN = [
   { title: 'Free forever tier', price: '$0', note: 'Browse advisors, read reviews, send first message' },
@@ -16,6 +20,9 @@ const PLAN = [
 export default function Signup() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [notifyEmail, setNotifyEmail] = useState(true)
+  const [notifySms, setNotifySms] = useState(false)
   const [pass, setPass] = useState('')
   const [plan, setPlan] = useState(1)
   const [step, setStep] = useState<'form' | 'otp'>('form')
@@ -25,6 +32,7 @@ export default function Signup() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const nav = useNavigate()
   const { push } = useToast()
+  const { refreshProfile } = useAuth()
 
   useEffect(() => {
     if (resendCooldown <= 0) return
@@ -35,6 +43,13 @@ export default function Signup() {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setErrorMsg(null)
+    const trimmedPhone = phone.trim()
+    if (trimmedPhone && !E164_REGEX.test(trimmedPhone)) {
+      const msg = 'Phone number must be in E.164 format (e.g. +919876543210).'
+      setErrorMsg(msg)
+      push('error', 'Invalid phone number', msg)
+      return
+    }
     setLoading(true)
     try {
       if (!supabase) {
@@ -50,6 +65,9 @@ export default function Signup() {
           data: {
             full_name: name.trim(),
             plan: plan === 1 ? 'premium' : 'free',
+            phone: trimmedPhone || null,
+            notify_email: notifyEmail,
+            notify_sms: notifySms,
           },
         },
       })
@@ -88,8 +106,9 @@ export default function Signup() {
         push('error', 'Invalid code', msg)
         return
       }
+      const loadedProfile = await refreshProfile()
       push('success', 'Email verified', `Welcome to AuraTrade, ${name.trim().split(' ')[0] || 'investor'}!`)
-      nav('/app', { replace: true })
+      nav(getRoleHome(loadedProfile?.role), { replace: true })
     } finally {
       setLoading(false)
     }
@@ -248,6 +267,38 @@ export default function Signup() {
             <Field label="Email address" icon={Mail}>
               <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="input-lux pl-11" />
             </Field>
+            <Field label="Phone number (optional)" hint="Include country code, e.g. +919876543210" icon={Phone}>
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+919876543210"
+                className="input-lux pl-11"
+              />
+            </Field>
+            <div className="space-y-2 rounded-2xl border border-line bg-surface p-3.5 text-xs text-ink-soft">
+              <label className="flex cursor-pointer items-center gap-2.5 text-ink">
+                <input
+                  type="checkbox"
+                  className="checkbox-lux"
+                  checked={notifyEmail}
+                  onChange={(e) => setNotifyEmail(e.target.checked)}
+                />
+                <span>Email notifications (booking updates &amp; alerts)</span>
+              </label>
+              <div>
+                <label className="flex cursor-pointer items-center gap-2.5 text-ink">
+                  <input
+                    type="checkbox"
+                    className="checkbox-lux"
+                    checked={notifySms}
+                    onChange={(e) => setNotifySms(e.target.checked)}
+                  />
+                  <span>SMS notifications</span>
+                </label>
+                <p className="mt-1 pl-6 text-[11px] text-ink-faint">SMS needs a verified number (coming soon).</p>
+              </div>
+            </div>
             <Field label="Password" hint="8+ chars, uppercase & number">
               <div className="relative">
                 <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint"><Lock size={16} /></span>

@@ -3,6 +3,7 @@ import { supabaseAdmin } from '../lib/supabase.js'
 /**
  * Verifies the Supabase Bearer JWT using the service-role client,
  * loads the corresponding row from public.profiles, and attaches req.user.
+ * Always takes email from the verified auth user (userData.user.email).
  */
 export async function requireAuth(req, res, next) {
   try {
@@ -23,7 +24,7 @@ export async function requireAuth(req, res, next) {
 
     const { data: profile, error: profileError } = await supabaseAdmin
       .from('profiles')
-      .select('id, full_name, avatar_url, location, bio, plan, role, created_at')
+      .select('id, full_name, avatar_url, location, bio, phone, phone_verified, notify_email, notify_sms, plan, role, created_at')
       .eq('id', userData.user.id)
       .single()
 

@@ -6,6 +6,8 @@ import { Button } from '../components/ui/Button'
 import Logo from '../components/ui/Logo'
 import { useToast } from '../components/Toast'
 import { setRememberMePreference, supabase, supabaseConfigError } from '../lib/supabase'
+import { useAuth } from '../lib/auth'
+import { getRoleHome } from '../components/RoleRoute'
 import { Field } from './_authShared'
 
 export default function Login() {
@@ -18,7 +20,8 @@ export default function Login() {
   const nav = useNavigate()
   const location = useLocation()
   const { push } = useToast()
-  const redirectTo = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || '/app'
+  const { refreshProfile } = useAuth()
+  const fromPath = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -41,8 +44,17 @@ export default function Login() {
         push('error', 'Sign in failed', error.message)
         return
       }
+      const loadedProfile = await refreshProfile()
+      const roleHome = getRoleHome(loadedProfile?.role)
+      const target =
+        fromPath &&
+        ((loadedProfile?.role === 'admin' && fromPath.startsWith('/admin')) ||
+          (loadedProfile?.role === 'advisor' && fromPath.startsWith('/advisor')) ||
+          ((!loadedProfile?.role || loadedProfile.role === 'client') && fromPath.startsWith('/app')))
+          ? fromPath
+          : roleHome
       push('success', 'Welcome back', 'Signed in to your AuraTrade portal.')
-      nav(redirectTo, { replace: true })
+      nav(target, { replace: true })
     } finally {
       setLoading(false)
     }

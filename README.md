@@ -83,3 +83,126 @@ App URL: `http://localhost:5173`
 9. **Privilege escalation protection (RLS + trigger)**:
    - Using an authenticated user JWT (`supabase.from('profiles').update({ role: 'admin', plan: 'premium' }).eq('id', user.id)`), confirm the update **fails** (blocked by column grants and `guard_profile_role_plan` trigger).
    - Using the `service_role` client/SQL Editor, confirm updating `role` or `plan` **succeeds**.
+
+---
+
+## 5. Phase 1.5 Backend `curl` Test Steps
+
+Replace `<CLIENT_TOKEN>`, `<ADMIN_TOKEN>`, and `<APPLICATION_ID>` with your own JWTs and application UUID.
+
+### 1. Health check (200)
+```powershell
+curl.exe -i http://localhost:4000/health
+```
+
+### 2. Unauthenticated requests return `401`
+```powershell
+curl.exe -i http://localhost:4000/api/v1/auth/me
+curl.exe -i http://localhost:4000/api/v1/advisors/application/me
+curl.exe -i http://localhost:4000/api/v1/admin/applications
+```
+
+### 3. Client token on admin routes returns `403`
+```powershell
+curl.exe -i http://localhost:4000/api/v1/admin/applications `
+  -H "Authorization: Bearer <CLIENT_TOKEN>"
+
+curl.exe -i -X POST http://localhost:4000/api/v1/admin/notify/test-email `
+  -H "Authorization: Bearer <CLIENT_TOKEN>" `
+  -H "Content-Type: application/json" `
+  -d "{}"
+```
+
+### 4. Client submits advisor application (`201`, duplicate pending -> `409`)
+```powershell
+curl.exe -i -X POST http://localhost:4000/api/v1/advisors/apply `
+  -H "Authorization: Bearer <CLIENT_TOKEN>" `
+  -H "Content-Type: application/json" `
+  -d "{\"title\":\"Chartered Wealth Strategist\",\"expertise\":[\"Options\",\"Risk\"],\"years_experience\":8,\"bio\":\"Eight years advising retail and HNI portfolios on risk-defined options strategies.\",\"demo_license_no\":\"DEMO-ADV-001\"}"
+```
+
+### 5. Client checks own latest application (`200`)
+```powershell
+curl.exe -i http://localhost:4000/api/v1/advisors/application/me `
+  -H "Authorization: Bearer <CLIENT_TOKEN>"
+```
+
+### 6. Admin lists & reviews applications (`200`)
+```powershell
+curl.exe -i "http://localhost:4000/api/v1/admin/applications?status=pending&limit=50&offset=0" `
+  -H "Authorization: Bearer <ADMIN_TOKEN>"
+
+curl.exe -i -X PATCH http://localhost:4000/api/v1/admin/applications/<APPLICATION_ID> `
+  -H "Authorization: Bearer <ADMIN_TOKEN>" `
+  -H "Content-Type: application/json" `
+  -d "{\"decision\":\"approved\"}"
+```
+
+### 7. Admin sends test email to own verified email (`200`)
+```powershell
+curl.exe -i -X POST http://localhost:4000/api/v1/admin/notify/test-email `
+  -H "Authorization: Bearer <ADMIN_TOKEN>" `
+  -H "Content-Type: application/json" `
+  -d "{\"subject\":\"Test\",\"text\":\"Plain-text test email\"}"
+```
+
+---
+
+## 6. Phase 2 Backend (Advisor Directory & Seed Script)
+
+### Seed 8 fictional demo advisors (requires `--confirm`)
+```powershell
+cd backend
+npm run seed:demo -- --confirm
+```
+
+To remove seeded demo advisors (deletes only users whose email matches `demo-advisor-<n>@demo.invalid` AND whose advisor row has `is_demo = true`):
+```powershell
+cd backend
+npm run seed:demo -- --remove --confirm
+```
+
+### `curl` Verification Steps
+
+Replace `<CLIENT_TOKEN>`, `<ADVISOR_TOKEN>`, and `<ADVISOR_ID>` with your own values.
+
+```powershell
+# Public directory list (200)
+curl.exe -i "http://localhost:4000/api/v1/advisors?page=1&limit=12"
+
+# Filters & sorting (200)
+curl.exe -i "http://localhost:4000/api/v1/advisors?category=options&price=mid&onlineOnly=true&sort=rating"
+
+# Invalid query values (400)
+curl.exe -i "http://localhost:4000/api/v1/advisors?category=invalid"
+curl.exe -i "http://localhost:4000/api/v1/advisors?page=201"
+curl.exe -i "http://localhost:4000/api/v1/advisors?limit=100"
+curl.exe -i "http://localhost:4000/api/v1/advisors?onlineOnly=yes"
+
+# Invalid UUID (400) & unknown advisor UUID (404)
+curl.exe -i "http://localhost:4000/api/v1/advisors/not-a-uuid"
+curl.exe -i "http://localhost:4000/api/v1/advisors/00000000-0000-0000-0000-000000000000"
+
+# Advisor detail (200)
+curl.exe -i "http://localhost:4000/api/v1/advisors/<ADVISOR_ID>"
+
+# PUT /api/v1/advisors/me without token (401)
+curl.exe -i -X PUT http://localhost:4000/api/v1/advisors/me `
+  -H "Content-Type: application/json" `
+  -d "{}"
+
+# PUT /api/v1/advisors/me with client token (403)
+curl.exe -i -X PUT http://localhost:4000/api/v1/advisors/me `
+  -H "Authorization: Bearer <CLIENT_TOKEN>" `
+  -H "Content-Type: application/json" `
+  -d "{}"
+
+# Advisor self profile & status update (200)
+curl.exe -i http://localhost:4000/api/v1/advisors/me `
+  -H "Authorization: Bearer <ADVISOR_TOKEN>"
+
+curl.exe -i -X PATCH http://localhost:4000/api/v1/advisors/me/status `
+  -H "Authorization: Bearer <ADVISOR_TOKEN>" `
+  -H "Content-Type: application/json" `
+  -d "{\"availability_status\":\"online\"}"
+```

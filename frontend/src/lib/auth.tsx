@@ -8,6 +8,10 @@ export type UserProfile = {
   avatar_url: string | null
   location: string
   bio: string
+  phone: string | null
+  phone_verified: boolean
+  notify_email: boolean
+  notify_sms: boolean
   plan: 'free' | 'premium'
   role: 'client' | 'advisor' | 'admin'
   created_at: string
@@ -19,7 +23,7 @@ type AuthContextValue = {
   profile: UserProfile | null
   loading: boolean
   signOut: () => Promise<void>
-  refreshProfile: () => Promise<void>
+  refreshProfile: () => Promise<UserProfile | null>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -29,29 +33,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [loading, setLoading] = useState(Boolean(supabase))
 
-  const loadProfile = useCallback(async (userId: string) => {
-    if (!supabase) return
+  const loadProfile = useCallback(async (userId: string): Promise<UserProfile | null> => {
+    if (!supabase) return null
     const { data, error } = await supabase
       .from('profiles')
-      .select('id, full_name, avatar_url, location, bio, plan, role, created_at')
+      .select('id, full_name, avatar_url, location, bio, phone, phone_verified, notify_email, notify_sms, plan, role, created_at')
       .eq('id', userId)
       .single()
 
     if (error) {
       setProfile(null)
-      return
+      return null
     }
-    setProfile(data as UserProfile)
+    const loaded = data as UserProfile
+    setProfile(loaded)
+    return loaded
   }, [])
 
   const userId = session?.user?.id
 
-  const refreshProfile = useCallback(async () => {
-    if (!userId) {
+  const refreshProfile = useCallback(async (): Promise<UserProfile | null> => {
+    if (!supabase) return null
+    const targetId = userId ?? (await supabase.auth.getUser()).data.user?.id
+    if (!targetId) {
       setProfile(null)
-      return
+      return null
     }
-    await loadProfile(userId)
+    return loadProfile(targetId)
   }, [userId, loadProfile])
 
   useEffect(() => {

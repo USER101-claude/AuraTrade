@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { AppLayout } from './components/AppLayout'
-import { ProtectedRoute } from './components/ProtectedRoute'
+import { RoleRoute } from './components/RoleRoute'
 import { Navbar } from './components/Navbar'
 import { Footer } from './components/Footer'
 
@@ -17,6 +17,9 @@ const VideoCall = lazy(() => import('./pages/VideoCall'))
 const Marketplace = lazy(() => import('./pages/Marketplace'))
 const Profile = lazy(() => import('./pages/Profile'))
 const Settings = lazy(() => import('./pages/Settings'))
+const ApplyAdvisor = lazy(() => import('./pages/ApplyAdvisor'))
+const AdvisorDashboard = lazy(() => import('./pages/AdvisorDashboard'))
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'))
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -51,8 +54,8 @@ export default function App() {
           <Route path="/experts" element={<Layout><Experts /></Layout>} />
           <Route path="/" element={<Layout><Landing /></Layout>} />
 
-          {/* Authenticated app area */}
-          <Route element={<ProtectedRoute />}>
+          {/* Client-only app area */}
+          <Route element={<RoleRoute allowedRoles={['client']} />}>
             <Route path="/app" element={<AppLayout />}>
               <Route index element={<Dashboard />} />
               <Route path="experts" element={<Experts />} />
@@ -60,8 +63,29 @@ export default function App() {
               <Route path="chat" element={<Chat />} />
               <Route path="call/:bookId" element={<VideoCall />} />
               <Route path="shop" element={<Marketplace />} />
+              <Route path="apply-advisor" element={<ApplyAdvisor />} />
+            </Route>
+          </Route>
+
+          {/* Shared Profile & Settings for all authenticated roles */}
+          <Route element={<RoleRoute allowedRoles={['client', 'advisor', 'admin']} />}>
+            <Route path="/app" element={<AppLayout />}>
               <Route path="profile" element={<Profile />} />
               <Route path="settings" element={<Settings />} />
+            </Route>
+          </Route>
+
+          {/* Advisor-only area */}
+          <Route element={<RoleRoute allowedRoles={['advisor']} />}>
+            <Route path="/advisor" element={<AppLayout />}>
+              <Route index element={<AdvisorDashboard />} />
+            </Route>
+          </Route>
+
+          {/* Admin-only area */}
+          <Route element={<RoleRoute allowedRoles={['admin']} />}>
+            <Route path="/admin" element={<AppLayout />}>
+              <Route index element={<AdminDashboard />} />
             </Route>
           </Route>
         </Routes>
