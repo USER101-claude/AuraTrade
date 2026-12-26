@@ -1,10 +1,18 @@
 import { Search, SlidersHorizontal, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { ExpertCard } from '../components/ExpertCard'
+import { Button } from '../components/ui/Button'
 import { Reveal } from '../components/ui/Reveal'
-import { experts } from '../data/experts'
+import {
+  listAdvisors,
+  type AdvisorCategory,
+  type AdvisorListItem,
+  type AdvisorPriceBucket,
+  type AdvisorSort,
+} from '../lib/advisors'
 
-const CATS = [
+const CATS: Array<{ id: 'all' | AdvisorCategory; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'options', label: 'Options & F&O' },
   { id: 'value', label: 'Value Investing' },
@@ -15,50 +23,112 @@ const CATS = [
   { id: 'ipo', label: 'IPO & FinTech' },
 ]
 
-const CAT_KEYWORDS: Record<string, string[]> = {
-  options: ['options', 'f&o', 'greeks', 'derivatives', 'iron condor', 'option chain', 'covered', 'calls', 'puts', 'spreads'],
-  value: ['fundamental', 'value', 'earnings', 'sector', 'equity', 'book value'],
-  technical: ['price action', 'intraday', 'swing', 'technical', 'chart', 'support/resistance', 'setup'],
-  macro: ['macro', 'fx', 'forex', 'treasuries', 'global', 'rates', 'esg', 'commodities', 'dollar'],
-  risk: ['risk', 'allocation', 'drawdown', 'defensive', 'portfolio', 'volatility', 'retirement'],
-  psych: ['psychology', 'discipline', 'mindset', 'habits', 'behavioral', 'overtrading'],
-  ipo: ['ipo', 'fintech', 'startup', 'venture', 'neobank', 'private equity'],
-}
-
-const PRICE_RANGES = [
-  { id: 'any', label: 'Any price', min: 0, max: Infinity },
-  { id: 'under50', label: 'Under $50', min: 0, max: 50 },
-  { id: '50to150', label: '$50 – $150', min: 50, max: 150 },
-  { id: '150plus', label: '$150+', min: 150, max: Infinity },
+const PRICE_RANGES: Array<{ id: AdvisorPriceBucket; label: string }> = [
+  { id: 'any', label: 'Any price' },
+  { id: 'low', label: 'Under 500' },
+  { id: 'mid', label: '500 to 1500' },
+  { id: 'high', label: 'Over 1500' },
 ]
 
-export default function Experts() {
-  const [query, setQuery] = useState('')
-  const [cat, setCat] = useState('all')
-  const [price, setPrice] = useState('any')
-  const [onlineOnly, setOnlineOnly] = useState(false)
-  const [sort, setSort] = useState<'rating' | 'price' | 'experts'>('rating')
+const PAGE_LIMIT = 12
 
-  const list = useMemo(() => {
-    const pr = PRICE_RANGES.find((p) => p.id === price)!
-    const keywords = cat === 'all' ? [] : CAT_KEYWORDS[cat] ?? []
-    let out = experts.filter((e) => {
-      const haystack = [e.name, e.title, e.bio, ...e.tags, ...e.markets].join(' ').toLowerCase()
-      const matchCat = keywords.length === 0 || keywords.some((k) => haystack.includes(k))
-      const minPrice = Math.min(...e.tiers.map((t) => t.price))
-      const matchPrice = minPrice >= pr.min && minPrice <= pr.max
-      const matchOnline = !onlineOnly || e.availabilityStatus === 'online'
-      const q = query.trim().toLowerCase()
-      const matchQuery = !q || haystack.includes(q)
-      return matchCat && matchPrice && matchOnline && matchQuery
-    })
-    out = [...out].sort((a, b) => {
-      if (sort === 'rating') return b.rating - a.rating
-      if (sort === 'price') return Math.min(...a.tiers.map((t) => t.price)) - Math.min(...b.tiers.map((t) => t.price))
-      return b.consultations - a.consultations
-    })
-    return out
-  }, [query, cat, price, onlineOnly, sort])
+export default function Experts() {
+  const location = useLocation()
+  const basePath = location.pathname.startsWith('/app') ? '/app/experts' : '/experts'
+
+  const [queryInput, setQueryInput] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [cat, setCat] = useState<'all' | AdvisorCategory>('all')
+  const [price, setPrice] = useState<AdvisorPriceBucket>('any')
+  const [onlineOnly, setOnlineOnly] = useState(false)
+  const [sort, setSort] = useState<AdvisorSort>('rating')
+
+  const [items, setItems] = useState<AdvisorListItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+
+  const requestCounter = useRef(0)
+  const activeController = useRef<AbortController | null>(null)
+
+  // 350 ms debounce for search input
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(queryInput.trim())
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [queryInput])
+
+  const fetchPage = useCallback(
+    async (targetPage: number, append: boolean) => {
+      activeController.current?.abort()
+      const controller = new AbortController()
+      activeController.current = controller
+      const currentRequestId = ++requestCounter.current
+
+      if (append) {
+        setLoadingMore(true)
+      } else {
+        setLoading(true)
+        setItems([])
+      }
+      setErrorMsg(null)
+
+      try {
+        const res = await listAdvisors(
+          {
+            search: debouncedQuery || undefined,
+            category: cat,
+            price,
+            onlineOnly,
+            sort,
+            page: targetPage,
+            limit: PAGE_LIMIT,
+          },
+          { signal: controller.signal },
+        )
+
+        if (currentRequestId !== requestCounter.current) return
+
+        setTotal(res.total)
+        setPage(res.page)
+        setItems((prev) => {
+          if (!append) return res.items
+          const seen = new Set(prev.map((a) => a.id))
+          const merged = [...prev]
+          for (const next of res.items) {
+            if (!seen.has(next.id)) {
+              seen.add(next.id)
+              merged.push(next)
+            }
+          }
+          return merged
+        })
+      } catch (err) {
+        if (controller.signal.aborted || currentRequestId !== requestCounter.current) return
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to load advisors.')
+      } finally {
+        if (currentRequestId === requestCounter.current) {
+          setLoading(false)
+          setLoadingMore(false)
+        }
+      }
+    },
+    [debouncedQuery, cat, price, onlineOnly, sort],
+  )
+
+  useEffect(() => {
+    setPage(1)
+    void fetchPage(1, false)
+    return () => {
+      activeController.current?.abort()
+    }
+  }, [fetchPage])
+
+  const hasFilters = Boolean(queryInput || cat !== 'all' || price !== 'any' || onlineOnly)
+  const canLoadMore = items.length < total
 
   return (
     <div className="mx-auto max-w-7xl px-5 pt-28 md:px-8">
@@ -74,7 +144,7 @@ export default function Experts() {
       </Reveal>
       <Reveal delay={0.16}>
         <p className="mt-4 max-w-xl text-ink-soft">
-          1,200+ verified professionals across every style — filter by specialty, budget and availability.
+          Verified professionals across every style — filter by specialty, budget and availability.
         </p>
       </Reveal>
 
@@ -84,8 +154,9 @@ export default function Experts() {
           <div className="relative flex-1">
             <Search size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint" />
             <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              value={queryInput}
+              maxLength={80}
+              onChange={(e) => setQueryInput(e.target.value)}
               placeholder="Search by name, skill or market…"
               className="h-12 w-full rounded-2xl border border-line bg-surface-2 pl-11 pr-4 text-sm text-ink placeholder:text-ink-faint focus:border-gold/60 focus:outline-none focus:ring-4 focus:ring-gold/10"
             />
@@ -93,16 +164,16 @@ export default function Experts() {
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={sort}
-              onChange={(e) => setSort(e.target.value as typeof sort)}
+              onChange={(e) => setSort(e.target.value as AdvisorSort)}
               className="h-12 rounded-2xl border border-line bg-surface-2 px-4 text-sm text-ink focus:border-gold/60 focus:outline-none"
             >
               <option value="rating">Top rated</option>
               <option value="price">Price low → high</option>
-              <option value="experts">Most consulted</option>
+              <option value="consultations">Most consulted</option>
             </select>
             <select
               value={price}
-              onChange={(e) => setPrice(e.target.value)}
+              onChange={(e) => setPrice(e.target.value as AdvisorPriceBucket)}
               className="h-12 rounded-2xl border border-line bg-surface-2 px-4 text-sm text-ink focus:border-gold/60 focus:outline-none"
             >
               {PRICE_RANGES.map((p) => (
@@ -114,7 +185,12 @@ export default function Experts() {
                 onlineOnly ? 'border-gold/60 bg-gold/10 text-gold' : 'border-line bg-surface-2 text-ink-soft'
               }`}
             >
-              <input type="checkbox" checked={onlineOnly} onChange={(e) => setOnlineOnly(e.target.checked)} className="sr-only" />
+              <input
+                type="checkbox"
+                checked={onlineOnly}
+                onChange={(e) => setOnlineOnly(e.target.checked)}
+                className="sr-only"
+              />
               <span className={`h-2 w-2 rounded-full ${onlineOnly ? 'bg-gold animate-pulse-dot' : 'bg-ink-faint/50'}`} />
               Available now
             </label>
@@ -127,10 +203,13 @@ export default function Experts() {
         {CATS.map((c) => (
           <button
             key={c.id}
+            type="button"
             onClick={() => setCat(c.id)}
             aria-pressed={cat === c.id}
             className={`relative shrink-0 rounded-full border px-4 py-2 text-[13px] font-medium transition-all ${
-              cat === c.id ? 'border-transparent bg-gradient-to-br from-gold-strong via-gold to-[#a8791a] text-[#141007]' : 'border-line bg-surface text-ink-soft hover:border-gold/50 hover:text-gold'
+              cat === c.id
+                ? 'border-transparent bg-gradient-to-br from-gold-strong via-gold to-[#a8791a] text-[#141007]'
+                : 'border-line bg-surface text-ink-soft hover:border-gold/50 hover:text-gold'
             }`}
           >
             {c.label}
@@ -138,14 +217,27 @@ export default function Experts() {
         ))}
       </div>
 
-      {/* Results */}
+      {/* Results header */}
       <div className="mt-8 flex items-center justify-between">
         <p className="text-sm text-ink-soft">
-          Showing <span className="font-semibold text-ink">{list.length}</span> of {experts.length} advisors
+          {loading ? (
+            'Loading advisors…'
+          ) : (
+            <>
+              Showing <span className="font-semibold text-ink">{items.length}</span> of {total} advisors
+            </>
+          )}
         </p>
-        {(query || cat !== 'all' || price !== 'any' || onlineOnly) && (
+        {hasFilters && (
           <button
-            onClick={() => { setQuery(''); setCat('all'); setPrice('any'); setOnlineOnly(false) }}
+            type="button"
+            onClick={() => {
+              setQueryInput('')
+              setDebouncedQuery('')
+              setCat('all')
+              setPrice('any')
+              setOnlineOnly(false)
+            }}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-faint hover:text-gold"
           >
             <X size={13} /> Clear filters
@@ -153,18 +245,50 @@ export default function Experts() {
         )}
       </div>
 
-      {list.length === 0 ? (
-        <div className="mt-10 flex flex-col items-center rounded-[2rem] border border-dashed border-line-strong py-24 text-center">
-          <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-gold/10 text-gold"><SlidersHorizontal size={26} /></span>
-          <h3 className="mt-5 font-display text-2xl font-semibold text-ink">No advisors match</h3>
-          <p className="mt-2 max-w-sm text-sm text-ink-soft">Try widening your budget or removing the availability filter.</p>
+      {errorMsg ? (
+        <div className="mt-10 flex flex-col items-center rounded-[2rem] border border-rose-500/30 bg-rose-500/5 py-16 text-center">
+          <h3 className="font-display text-2xl font-semibold text-ink">Unable to load advisors</h3>
+          <p className="mt-2 max-w-md text-sm text-ink-soft">{errorMsg}</p>
+          <Button className="mt-6" onClick={() => void fetchPage(1, false)}>
+            Retry
+          </Button>
         </div>
-      ) : (
+      ) : loading ? (
         <div className="mt-6 grid gap-6 pb-10 sm:grid-cols-2 lg:grid-cols-3">
-          {list.map((e, i) => (
-            <ExpertCard key={e.id} expert={e} index={i} />
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="h-[420px] animate-pulse rounded-3xl border border-line bg-surface" />
           ))}
         </div>
+      ) : items.length === 0 ? (
+        <div className="mt-10 flex flex-col items-center rounded-[2rem] border border-dashed border-line-strong py-24 text-center">
+          <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-gold/10 text-gold">
+            <SlidersHorizontal size={26} />
+          </span>
+          <h3 className="mt-5 font-display text-2xl font-semibold text-ink">No advisors match</h3>
+          <p className="mt-2 max-w-sm text-sm text-ink-soft">
+            Try widening your budget or removing the availability filter.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="mt-6 grid gap-6 pb-8 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((a, i) => (
+              <ExpertCard key={a.id} advisor={a} index={i} basePath={basePath} />
+            ))}
+          </div>
+          {canLoadMore && (
+            <div className="flex justify-center pb-14">
+              <Button
+                variant="outline"
+                size="lg"
+                disabled={loadingMore}
+                onClick={() => void fetchPage(page + 1, true)}
+              >
+                {loadingMore ? 'Loading…' : 'Load more'}
+              </Button>
+            </div>
+          )}
+        </>
       )}
     </div>
   )

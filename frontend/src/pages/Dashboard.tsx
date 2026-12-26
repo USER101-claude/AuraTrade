@@ -2,13 +2,14 @@ import { motion } from 'framer-motion'
 import {
   ArrowUpRight, Bell, CalendarCheck2, Clock3, Flame, MoonStar, Sparkles, TrendingUp, Trophy, Video,
 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Avatar } from '../components/ui/Avatar'
 import { Reveal, Stagger, StaggerItem } from '../components/ui/Reveal'
 import { Sparkline } from '../components/ui/Sparkline'
 import { sparkSeries } from '../data/products'
-import { experts } from '../data/experts'
+import { listAdvisors, type AdvisorListItem } from '../lib/advisors'
 import { useBookings } from '../lib/bookings'
 import { useAuth } from '../lib/auth'
 import { displayName, planLabel } from '../lib/userDisplay'
@@ -36,7 +37,23 @@ export default function Dashboard() {
   const firstName = name.split(/\s+/)[0] || name
   const badge = planLabel(profile?.plan)
   const upcoming = bookings.filter((b) => b.status === 'upcoming').slice(0, 2)
-  const rec = experts.filter((e) => ['adrian-cole', 'mira-bedrossian', 'riyaz-khan'].includes(e.id))
+  const [rec, setRec] = useState<AdvisorListItem[]>([])
+  const [recLoading, setRecLoading] = useState(true)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    listAdvisors({ sort: 'rating', limit: 4 }, { signal: controller.signal, timeoutMs: 15000 })
+      .then((res) => {
+        if (!controller.signal.aborted) setRec(res.items ?? [])
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setRec([])
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRecLoading(false)
+      })
+    return () => controller.abort()
+  }, [])
 
   return (
     <div className="space-y-8">
@@ -143,14 +160,12 @@ export default function Dashboard() {
               <Link to="/experts" className="text-xs font-semibold text-gold hover:underline">Book another</Link>
             </div>
             <div className="mt-5 space-y-3">
-              {upcoming.map((b) => {
-                const ex = experts.find((e) => e.id === b.expertId)!
-                return (
+              {upcoming.map((b) => (
                   <motion.div key={b.id} whileHover={{ x: 4 }} className="group flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-surface-2 p-4 transition-colors hover:border-gold/40">
-                    <Avatar src={ex.avatar} alt={ex.name} size={48} status={ex.availabilityStatus} />
+                    <Avatar src={null} alt={b.tierName} size={48} />
                     <div className="min-w-0 flex-1">
-                      <p className="flex items-center gap-1.5 text-sm font-semibold text-ink">{ex.name}</p>
-                      <p className="text-xs text-ink-soft">{b.tierName} session · ${b.price}</p>
+                      <p className="flex items-center gap-1.5 text-sm font-semibold text-ink">{b.tierName} Session</p>
+                      <p className="text-xs text-ink-soft">Advisor: {b.expertId} · ${b.price}</p>
                     </div>
                     <div className="flex items-center gap-2 text-xs text-ink-soft">
                       <span className="flex items-center gap-1.5"><CalendarCheck2 size={14} className="text-gold" /> {b.date}</span>
@@ -160,8 +175,7 @@ export default function Dashboard() {
                       <Video size={14} /> Join
                     </Link>
                   </motion.div>
-                )
-              })}
+              ))}
             </div>
           </section>
         </Reveal>
@@ -195,28 +209,43 @@ export default function Dashboard() {
           </h2>
           <Link to="/app/experts" className="inline-flex items-center gap-1 text-xs font-semibold text-gold hover:underline">View all <ArrowUpRight size={13} /></Link>
         </div>
-        <Stagger className="mt-5 grid gap-5 md:grid-cols-3">
-          {rec.map((e) => (
-            <StaggerItem key={e.id}>
-              <Link to={`/app/experts/${e.id}`} className="card-lux group flex items-center gap-4 p-4">
-                <Avatar src={e.avatar} alt={e.name} size={60} status={e.availabilityStatus} ring />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-ink group-hover:text-gold">{e.name}</p>
-                  <p className="truncate text-xs text-ink-soft">{e.title}</p>
-                  <div className="mt-2 flex items-center gap-3">
-                    <span className="flex items-center gap-1 font-mono text-xs font-bold text-gold">
-                      <TrendingUp size={11} /> {e.consultations.toLocaleString()}
-                    </span>
-                    <span className="flex items-center gap-1 text-xs text-ink-faint">
-                      <Sparkline data={e.tags.length > 0 ? sparkSeries.up : sparkSeries.day} width={70} height={22} stroke="var(--gold)" strokeWidth={1.6} />
-                    </span>
-                  </div>
-                </div>
-                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line text-ink-faint transition-all group-hover:border-gold/60 group-hover:text-gold"><ArrowUpRight size={15} /></span>
-              </Link>
-            </StaggerItem>
-          ))}
-        </Stagger>
+        {recLoading ? (
+          <div className="mt-5 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-24 animate-pulse rounded-2xl border border-line bg-surface" />
+            ))}
+          </div>
+        ) : rec.length === 0 ? (
+          <div className="mt-5 rounded-2xl border border-dashed border-line-strong bg-surface p-8 text-center">
+            <p className="text-sm text-ink-soft">No advisors are currently listed yet.</p>
+          </div>
+        ) : (
+          <Stagger className="mt-5 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+            {rec.map((a) => {
+              const advisorName = a.full_name?.trim() || 'Advisor'
+              return (
+                <StaggerItem key={a.id}>
+                  <Link to={`/app/experts/${encodeURIComponent(a.id)}`} className="card-lux group flex items-center gap-4 p-4">
+                    <Avatar src={a.avatar_url} alt={advisorName} size={60} status={a.availability_status} ring />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-ink group-hover:text-gold">{advisorName}</p>
+                      <p className="truncate text-xs text-ink-soft">{a.title}</p>
+                      <div className="mt-2 flex items-center gap-3">
+                        <span className="flex items-center gap-1 font-mono text-xs font-bold text-gold">
+                          <TrendingUp size={11} /> {a.consultation_count.toLocaleString()}
+                        </span>
+                        <span className="flex items-center gap-1 text-xs text-ink-faint">
+                          <Sparkline data={a.expertise.length > 0 ? sparkSeries.up : sparkSeries.day} width={70} height={22} stroke="var(--gold)" strokeWidth={1.6} />
+                        </span>
+                      </div>
+                    </div>
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line text-ink-faint transition-all group-hover:border-gold/60 group-hover:text-gold"><ArrowUpRight size={15} /></span>
+                  </Link>
+                </StaggerItem>
+              )
+            })}
+          </Stagger>
+        )}
       </div>
     </div>
   )

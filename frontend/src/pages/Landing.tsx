@@ -1,5 +1,6 @@
 import { motion, useScroll, useTransform } from 'framer-motion'
 import { ArrowRight, Award, BadgeCheck, CalendarCheck2, LineChart, MessageSquareText, Play, ShieldCheck, Sparkles, Star, TrendingUp, Users, Video } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnimatedCounter } from '../components/ui/AnimatedCounter'
 import { Avatar } from '../components/ui/Avatar'
@@ -9,8 +10,8 @@ import { Reveal, Stagger, StaggerItem } from '../components/ui/Reveal'
 import { SectionHeading } from '../components/ui/SectionHeading'
 import { Sparkline } from '../components/ui/Sparkline'
 import { ExpertCard } from '../components/ExpertCard'
+import { listAdvisors, type AdvisorListItem } from '../lib/advisors'
 import { products } from '../data/products'
-import { experts } from '../data/experts'
 import { marketTickers } from '../data/products'
 
 const heroSeries = [18, 22, 20, 25, 24, 29, 27, 33, 31, 36, 34, 40, 38, 43, 41, 47, 45, 52, 49, 56]
@@ -116,7 +117,7 @@ function Hero() {
               Explore advisors <ArrowRight size={18} />
             </Button>
             <Link
-              to="/experts/adrian-cole"
+              to="/experts"
               className="group inline-flex h-[52px] items-center gap-3 rounded-full border border-line bg-surface/60 px-5 pr-6 text-sm font-semibold text-ink transition-all hover:border-gold/50"
             >
               <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-gold/15 text-gold transition-transform group-hover:scale-110">
@@ -287,6 +288,24 @@ function HowItWorks() {
 
 /* ---------------------------------------------------------------- Featured */
 function FeaturedAdvisors() {
+  const [advisors, setAdvisors] = useState<AdvisorListItem[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    listAdvisors({ sort: 'rating', limit: 4 }, { signal: controller.signal, timeoutMs: 15000 })
+      .then((res) => {
+        if (!controller.signal.aborted) setAdvisors(res.items ?? [])
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAdvisors([])
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [])
+
   return (
     <section className="relative mx-auto max-w-7xl px-5 py-20 md:px-8">
       <div className="flex flex-wrap items-end justify-between gap-6">
@@ -298,15 +317,27 @@ function FeaturedAdvisors() {
         />
         <Reveal delay={0.2}>
           <Button to="/experts" variant="outline">
-            View all 1,200+ advisors <ArrowRight size={16} />
+            View all advisors <ArrowRight size={16} />
           </Button>
         </Reveal>
       </div>
-      <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {experts.slice(0, 3).map((e, i) => (
-          <ExpertCard key={e.id} expert={e} index={i} />
-        ))}
-      </div>
+      {loading ? (
+        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-[380px] animate-pulse rounded-3xl border border-line bg-surface" />
+          ))}
+        </div>
+      ) : advisors.length === 0 ? (
+        <div className="mt-12 rounded-3xl border border-dashed border-line-strong bg-surface/60 p-12 text-center">
+          <p className="text-sm text-ink-soft">No advisors are currently listed. Check back soon.</p>
+        </div>
+      ) : (
+        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {advisors.map((a, i) => (
+            <ExpertCard key={a.id} advisor={a} index={i} basePath="/experts" />
+          ))}
+        </div>
+      )}
     </section>
   )
 }

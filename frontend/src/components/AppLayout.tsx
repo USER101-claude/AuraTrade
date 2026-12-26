@@ -29,7 +29,8 @@ const CLIENT_NAV: NavItem[] = [
 
 const ADVISOR_NAV: NavItem[] = [
   { to: '/advisor', label: 'Advisor Portal', icon: LayoutGrid, end: true },
-  { to: '/app/profile', label: 'Profile', icon: ChartNoAxesCombined },
+  { to: '/advisor/profile', label: 'Advisor Profile', icon: BadgeCheck },
+  { to: '/app/profile', label: 'Account', icon: ChartNoAxesCombined },
 ]
 
 const ADMIN_NAV: NavItem[] = [

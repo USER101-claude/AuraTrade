@@ -19,6 +19,7 @@ const Profile = lazy(() => import('./pages/Profile'))
 const Settings = lazy(() => import('./pages/Settings'))
 const ApplyAdvisor = lazy(() => import('./pages/ApplyAdvisor'))
 const AdvisorDashboard = lazy(() => import('./pages/AdvisorDashboard'))
+const AdvisorProfile = lazy(() => import('./pages/AdvisorProfile'))
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'))
 
 function ScrollToTop() {
@@ -79,6 +80,7 @@ export default function App() {
           <Route element={<RoleRoute allowedRoles={['advisor']} />}>
             <Route path="/advisor" element={<AppLayout />}>
               <Route index element={<AdvisorDashboard />} />
+              <Route path="profile" element={<AdvisorProfile />} />
             </Route>
           </Route>
 

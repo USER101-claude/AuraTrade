@@ -1,11 +1,40 @@
-import { BadgeCheck, CalendarCheck2, Clock } from 'lucide-react'
+import { AlertCircle, BadgeCheck, CalendarCheck2, Clock } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Reveal } from '../components/ui/Reveal'
+import { ApiError } from '../lib/api'
+import { getMyAdvisorProfile, type AdvisorSelf } from '../lib/advisors'
 import { useAuth } from '../lib/auth'
 import { displayName } from '../lib/userDisplay'
 
 export default function AdvisorDashboard() {
   const { user, profile } = useAuth()
   const name = displayName(profile, user?.email)
+
+  const [advisor, setAdvisor] = useState<AdvisorSelf | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [missingProfile, setMissingProfile] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    getMyAdvisorProfile()
+      .then((res) => {
+        if (active) setAdvisor(res.advisor)
+      })
+      .catch((err) => {
+        if (!active) return
+        if (err instanceof ApiError && err.status === 404) {
+          setMissingProfile(true)
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   return (
     <div className="space-y-8">
@@ -30,6 +59,34 @@ export default function AdvisorDashboard() {
           </Reveal>
         </div>
       </div>
+
+      {!loading && missingProfile && (
+        <div className="rounded-3xl border border-line bg-surface p-5 text-sm text-ink-soft">
+          Your advisor directory record could not be found yet. Please contact an administrator if this persists.
+        </div>
+      )}
+
+      {!loading && advisor && advisor.consultation_price === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-gold/40 bg-gold/10 p-5">
+          <div className="flex items-start gap-3">
+            <AlertCircle size={18} className="mt-0.5 shrink-0 text-gold" />
+            <div>
+              <p className="text-sm font-semibold text-ink">
+                Set your consultation price to appear in the directory
+              </p>
+              <p className="mt-0.5 text-xs text-ink-soft">
+                Clients can only discover your profile once a price greater than ₹0 is set.
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/advisor/profile"
+            className="inline-flex h-10 items-center rounded-full bg-gradient-to-br from-gold-strong via-gold to-[#a8791a] px-5 text-xs font-bold text-[#141007]"
+          >
+            Edit Advisor Profile
+          </Link>
+        </div>
+      )}
 
       <div className="grid gap-6 md:grid-cols-2">
         <Reveal delay={0.08}>
